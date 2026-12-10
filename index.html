@@ -189,25 +189,17 @@
     border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px;
     font-size: 11px; font-weight: 750; color: var(--cream);
   }
-  .ski-carousel { margin: 4px -16px 8px; overflow: hidden; }
-  .ski-track {
-    display: flex; gap: 10px; width: max-content;
-    animation: ski-left 28s linear infinite;
+  .ski-carousel { position: relative; margin: 4px 0 8px; }
+  .ski-frame { overflow: hidden; border-radius: 16px; border: 1px solid var(--line); background: #1a0c12; }
+  .ski-frame img { width: 100%; height: 176px; object-fit: cover; display: block; }
+  .ski-frame span { display: block; padding: 8px 12px 10px; color: var(--muted); font-size: 12px; }
+  .ski-arrow {
+    position: absolute; top: 72px; z-index: 2; width: 34px; height: 34px; border-radius: 17px;
+    border: 1px solid var(--line); background: rgba(18, 8, 12, .78); color: var(--cream);
+    font-size: 22px; line-height: 1; display: grid; place-items: center;
   }
-  .ski-carousel:hover .ski-track { animation-play-state: paused; }
-  .ski-card { width: 236px; flex: none; }
-  .ski-card img {
-    width: 236px; height: 158px; object-fit: cover; object-position: center;
-    display: block; border-radius: 16px; border: 1px solid var(--line);
-  }
-  .ski-card span { display: block; margin-top: 6px; color: var(--muted); font-size: 11px; }
-  @keyframes ski-left {
-    from { transform: translateX(0); }
-    to { transform: translateX(-50%); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .ski-track { animation: none; }
-  }
+  .ski-arrow.prev { left: 8px; }
+  .ski-arrow.next { right: 8px; }
   .res { display: flex; gap: 10px; align-items: flex-start; }
   .place {
     min-width: 46px; height: 46px; border-radius: 14px; background: var(--wine);
@@ -499,18 +491,42 @@ function profile() {
   `, { root: true });
 }
 
+const skiPhotos = [
+  ["photos/ski-livigno.jpg", "Ливиньо, Кубок мира, 2013", "Илья Машков, стартовый номер 69"],
+  ["photos/ski-action.jpg", "Ход на La Sgambeda", "Илья Машков на лыжне Кубка мира"],
+  ["photos/ski-finish.jpg", "Добрая лыжня, 2026", "Финиш в Одинцове"]
+];
+let skiIndex = 0;
+let skiTimer = null;
+
+function skiShow(delta) {
+  skiIndex = (skiIndex + delta + skiPhotos.length) % skiPhotos.length;
+  const img = document.getElementById("ski-img");
+  const cap = document.getElementById("ski-cap");
+  if (!img || !cap) return;
+  const [src, capText, alt] = skiPhotos[skiIndex];
+  img.src = src;
+  img.alt = alt;
+  cap.textContent = capText;
+}
+
+function startSki() {
+  if (skiTimer) clearInterval(skiTimer);
+  skiTimer = null;
+  if (state.route !== "ilya") return;
+  skiTimer = setInterval(() => skiShow(1), 4500);
+}
+
 function ilya() {
   const career = [
+    ["8", "Демино · 30 янв 2009", "Кубок мира, 15 км масс-старт, свободный", "36:07.7"],
     ["10", "Ливиньо · 15 дек 2013", "Кубок мира, La Sgambeda, 42 км", "1:33:36.5"],
     ["6", "Лиенц · 19 янв 2014", "Кубок мира, марафон", "1:50:41.3"],
     ["09", "Универсиада · 2009", "Дуатлон, призёр", "сборная"]
   ];
   const recent = [
     ["1", "Сахалин · 21 фев 2026", "50 км свободным · 1-е в М40", "2:32:59 · 20-й из 411"],
-    ["1", "Добрая лыжня · 1 мар 2026", "5 км · 1-е место", "13:17 · из 129"],
-    ["2", "TOPSKI · 25 янв 2026", "5 км · мужчины 1977–1986", "12:16"],
-    ["—", "Москва · 13 окт 2024", "Марафон, 42,2 км", "2:33:05"],
-    ["—", "Мурманск · 30 мар 2024", "Лыжный марафон, 50 км", "2:22:49"]
+    ["1", "Добрая лыжня · 1 мар 2026", "5 км · 1-е место", "13:17 · из 129"]
   ];
   const row = ([place, title, sub, time], silver) => `
     <div class="card res">
@@ -534,25 +550,20 @@ function ilya() {
       <span>Марафонская команда</span>
     </div>
     <div class="card">
-      <p class="quote">Гонщик сборной России и Русской марафонской команды. На Кубке мира в сезоне 2013/14 был в десятке на марафоне в Ливиньо и шестым в Лиенце. Училище олимпийского резерва и академия физкультуры. Призёр зимней Универсиады 2009 года в дуатлоне. Сейчас ведёт Машков Тим: лыжи, бег и ход.</p>
+      <p class="quote">Гонщик сборной России и Русской марафонской команды. На Кубке мира в Демино был восьмым в масс-старте, в сезоне 2013/14 — десятым в Ливиньо и шестым в Лиенце. Училище олимпийского резерва и академия физкультуры. Призёр зимней Универсиады 2009 года в дуатлоне. Сейчас ведёт Машков Тим: лыжи, бег и ход.</p>
     </div>
     <h2 style="font-size:18px;margin:4px 0 10px">Сборная</h2>
-    ${career.map((item, i) => row(item, i === 2)).join("")}
+    ${career.map((item) => row(item, item[0] === "09")).join("")}
     <h2 style="font-size:18px;margin:4px 0 10px">Последние старты</h2>
     ${recent.map((item, i) => row(item, item[0] !== "1")).join("")}
     <h2 style="font-size:18px;margin:4px 0 10px">На лыжне</h2>
     <div class="ski-carousel" aria-label="Илья Машков на лыжах">
-      <div class="ski-track">
-        ${[
-          ["photos/ski-livigno.jpg", "Ливиньо, Кубок мира, 2013", "Илья Машков, стартовый номер 69"],
-          ["photos/ski-action.jpg", "Ход на La Sgambeda", "Тот же комбинезон, Кубок мира"],
-          ["photos/ski-finish.jpg", "Добрая лыжня, 2026", "Финиш в Одинцове"]
-        ].concat([
-          ["photos/ski-livigno.jpg", "Ливиньо, Кубок мира, 2013", "Илья Машков, стартовый номер 69"],
-          ["photos/ski-action.jpg", "Ход на La Sgambeda", "Тот же комбинезон, Кубок мира"],
-          ["photos/ski-finish.jpg", "Добрая лыжня, 2026", "Финиш в Одинцове"]
-        ]).map(([src, cap, alt]) => `<figure class="ski-card"><img src="${src}" alt="${alt}" /><span>${cap}</span></figure>`).join("")}
+      <button class="ski-arrow prev" data-ski="-1" aria-label="Предыдущее фото">‹</button>
+      <div class="ski-frame">
+        <img id="ski-img" src="${skiPhotos[skiIndex][0]}" alt="${skiPhotos[skiIndex][2]}" />
+        <span id="ski-cap">${skiPhotos[skiIndex][1]}</span>
       </div>
+      <button class="ski-arrow next" data-ski="1" aria-label="Следующее фото">›</button>
     </div>
     <p class="tiny">Кадры Кубка мира — репортаж «Лыжного спорта» о Русской марафонской команде. Финиш — материал «Вестей Подмосковья» о победе на «Доброй лыжне». Результаты Кубка мира — протоколы ФЛГР.</p>
   `, { root: true });
@@ -650,9 +661,12 @@ function render() {
   const phone = document.getElementById("phone");
   const rootTabs = tabs.map(([id]) => id);
   phone.classList.toggle("hide-tabs", !rootTabs.includes(state.route) || !!state.sheet);
+  startSki();
 }
 
 document.body.addEventListener("click", (e) => {
+  const ski = e.target.closest("[data-ski]");
+  if (ski) { skiShow(Number(ski.dataset.ski)); startSki(); return; }
   const auth = e.target.closest("[data-auth]");
   if (auth) { state.auth = auth.dataset.auth; render(); return; }
   const kind = e.target.closest("[data-kind]");
