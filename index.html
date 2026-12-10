@@ -502,12 +502,10 @@ let skiTimer = null;
 function skiShow(delta) {
   skiIndex = (skiIndex + delta + skiPhotos.length) % skiPhotos.length;
   const img = document.getElementById("ski-img");
-  const cap = document.getElementById("ski-cap");
-  if (!img || !cap) return;
-  const [src, capText, alt] = skiPhotos[skiIndex];
+  if (!img) return;
+  const [src, , alt] = skiPhotos[skiIndex];
   img.src = src;
   img.alt = alt;
-  cap.textContent = capText;
 }
 
 function startSki() {
@@ -561,11 +559,9 @@ function ilya() {
       <button class="ski-arrow prev" data-ski="-1" aria-label="Предыдущее фото">‹</button>
       <div class="ski-frame">
         <img id="ski-img" src="${skiPhotos[skiIndex][0]}" alt="${skiPhotos[skiIndex][2]}" />
-        <span id="ski-cap">${skiPhotos[skiIndex][1]}</span>
       </div>
       <button class="ski-arrow next" data-ski="1" aria-label="Следующее фото">›</button>
     </div>
-    <p class="tiny">Три кадра, где это он: Ливиньо, на нагруднике MASHKOV ILYA; GROM SKI 2024, номер 3; победа на Кстовской пятидесятке.</p>
   `, { root: true });
 }
 
