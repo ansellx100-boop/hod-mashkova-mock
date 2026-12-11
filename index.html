@@ -122,6 +122,11 @@
   .field input, .field textarea {
     border: 0; outline: 0; background: transparent; width: 100%; font-size: 15px;
   }
+  .field input[type="date"], .field input[type="time"] { color-scheme: dark; }
+  .pill.danger { background: transparent; color: #e7b4b4; border: 1px solid rgba(231,180,180,.45); }
+  .sheet-actions {
+    position: sticky; bottom: 0; background: #1a0d12; padding: 12px 0 2px; margin-top: 8px;
+  }
   .linkish { background: none; border: 0; color: var(--cream); font-weight: 800; padding: 0; }
   .stat { font-family: var(--display); font-size: 34px; line-height: 1; }
   .tiny { color: var(--muted); font-size: 12px; margin-top: 4px; }
@@ -291,7 +296,12 @@ const state = {
   bookId: null,
   bookError: "",
   athleteName: "",
-  signed: {}
+  signed: {},
+  role: "member",
+  editId: null,
+  editError: "",
+  editConfirm: false,
+  editDraft: null
 };
 
 const tabs = [
@@ -475,6 +485,28 @@ function esc(value) {
   return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
 
+let nextUid = 1;
+
+function isoDate(year, month, day) {
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function parseIso(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+  if (!calMonths.some(([itemYear, itemMonth]) => itemYear === year && itemMonth === month)) return null;
+  return { year, month, day };
+}
+
+function isAdmin() {
+  return state.role === "admin";
+}
+
 function buildSessions() {
   const out = [];
   calMonths.forEach(([year, month]) => {
@@ -490,7 +522,9 @@ function buildSessions() {
         place: plan.place,
         min: plan.min,
         cap: plan.cap,
-        names: plan.seed.slice()
+        note: "",
+        names: plan.seed.slice(),
+        uid: nextUid++
       });
     }
   });
@@ -531,22 +565,35 @@ function train() {
     ? daySessions.map((item) => {
         const mine = state.signed[item.id];
         const left = item.cap - item.names.length;
-        return `
-          <button class="card ${mine ? "mine" : ""}" data-book="${item.id}">
+        const body = `
             <div class="sess-top">
-              <span class="sess-time">${item.time}</span>
+              <span class="sess-time">${esc(item.time)}</span>
               <span class="pro">${item.names.length} из ${item.cap}</span>
             </div>
-            <h2>${item.title}</h2>
-            <p>${item.min} мин · ${item.place}</p>
+            <h2>${esc(item.title)}</h2>
+            <p>${item.min} мин · ${esc(item.place)}</p>
+            ${item.note ? `<p style="margin-top:6px">${esc(item.note)}</p>` : ""}
             <p class="tiny" style="margin-top:6px">${left > 0 ? `Свободно ${left}` : "Мест нет"} · запись открыта всем</p>
-            ${mine ? `<p class="booked">Вы записаны · ${esc(mine)}</p>` : ""}
-          </button>`;
+            ${mine ? `<p class="booked">Вы записаны · ${esc(mine)}</p>` : ""}`;
+        if (!isAdmin()) {
+          return `<button class="card ${mine ? "mine" : ""}" data-book="${item.id}">${body}</button>`;
+        }
+        return `
+          <div class="card ${mine ? "mine" : ""}">
+            ${body}
+            <div class="row" style="margin-top:12px">
+              <button class="pill wine" data-edit="${item.id}">Изменить</button>
+              <button class="pill ghost" data-book="${item.id}">Запись</button>
+            </div>
+          </div>`;
       }).join("")
-    : `<div class="card"><h2>В этот день тихо</h2><p>Группы нет. Точка в календаре — день, когда Илья ставит тренировку.</p></div>`;
+    : `<div class="card"><h2>В этот день тихо</h2><p>${isAdmin() ? "Группы нет. Поставьте тренировку на этот день или перенесите сюда другую." : "Группы нет. Точка в календаре — день, когда Илья ставит тренировку."}</p></div>`;
   return shell(`
-    <h1 class="title">Тренировки</h1>
-    <p class="kicker">Расписание Ильи. Записаться может любой, имя указываете сами.</p>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+      <h1 class="title">Тренировки</h1>
+      ${isAdmin() ? `<span class="pro">Администратор</span>` : ""}
+    </div>
+    <p class="kicker">${isAdmin() ? "С телефона: перенос на другую дату, место, время, суть и число мест." : "Расписание Ильи. Записаться может любой, имя указываете сами."}</p>
     <div class="cal-head">
       <button class="icon-btn" data-cal="prev" ${monthIndex === 0 ? "disabled" : ""} aria-label="Предыдущий месяц">‹</button>
       <b>${monthTitle[month]} ${year}</b>
@@ -561,7 +608,49 @@ function train() {
     </div>
     <h2 style="font-size:18px;margin:16px 0 10px">${dayName[0].toUpperCase()}${dayName.slice(1)}, ${state.calDay} ${monthGen[month]}</h2>
     ${list}
+    ${isAdmin() ? `<button class="pill wine" data-add="1">${daySessions.length ? "Добавить ещё" : "Поставить тренировку"}</button>` : ""}
   `, { root: true });
+}
+
+function openEdit(id) {
+  const item = id ? sessions.find((session) => session.id === id) : null;
+  state.editId = item ? item.id : null;
+  state.editError = "";
+  state.editConfirm = false;
+  state.editDraft = item ? {
+    title: item.title,
+    place: item.place,
+    note: item.note || "",
+    time: item.time,
+    date: isoDate(item.year, item.month, item.day),
+    min: String(item.min),
+    cap: String(item.cap)
+  } : {
+    title: "",
+    place: "Лыжня Лазутиной, Одинцово",
+    note: "",
+    time: "18:00",
+    date: isoDate(state.calYear, state.calMonth, state.calDay),
+    min: "60",
+    cap: "12"
+  };
+  state.sheet = "edit";
+}
+
+function readEdit() {
+  const value = (id) => {
+    const node = document.getElementById(id);
+    return node ? node.value : "";
+  };
+  return {
+    title: value("ed-title").trim(),
+    place: value("ed-place").trim(),
+    note: value("ed-note").trim(),
+    time: value("ed-time"),
+    date: value("ed-date"),
+    min: value("ed-min").trim(),
+    cap: value("ed-cap").trim()
+  };
 }
 
 function sheetBook() {
@@ -576,8 +665,9 @@ function sheetBook() {
         <div class="sheet-head"><b>Запись на тренировку</b><button class="icon-btn" data-go="close-sheet">×</button></div>
         <p class="kicker" style="margin-top:0">${dayName}, ${item.day} ${monthGen[item.month]} · ${item.time}</p>
         <div class="card">
-          <h2>${item.title}</h2>
-          <p>${item.min} мин · ${item.place}</p>
+          <h2>${esc(item.title)}</h2>
+          <p>${item.min} мин · ${esc(item.place)}</p>
+          ${item.note ? `<p style="margin-top:6px">${esc(item.note)}</p>` : ""}
           <p class="tiny" style="margin-top:6px">${item.names.length} из ${item.cap}${left > 0 ? ` · свободно ${left}` : " · мест нет"}</p>
         </div>
         <label class="f">Имя</label>
@@ -591,6 +681,41 @@ function sheetBook() {
           ${item.names.length
             ? item.names.map((name) => `<span class="chip ${state.signed[item.id] === name ? "on" : ""}">${esc(name)}</span>`).join("")
             : `<span class="tiny">Пока никого</span>`}
+        </div>
+      </div>
+    </div>`;
+}
+
+function sheetEdit() {
+  if (!isAdmin()) return "";
+  const draft = state.editDraft;
+  if (!draft) return "";
+  const existing = sessions.find((session) => session.id === state.editId);
+  return `
+    <div class="sheet-back" data-go="close-sheet">
+      <div class="sheet" data-stop>
+        <div class="grab"></div>
+        <div class="sheet-head"><b>${existing ? "Тренировка" : "Новая тренировка"}</b><button class="icon-btn" data-go="close-sheet">×</button></div>
+        <p class="tiny">Дата переносит занятие в календаре. Кто уже записан, остаётся в списке.</p>
+        <label class="f">Суть</label>
+        <div class="field"><input id="ed-title" placeholder="Конёк, равнина" value="${esc(draft.title)}" /></div>
+        <label class="f">Дата</label>
+        <div class="field"><input id="ed-date" type="date" min="2026-12-01" max="2027-01-31" value="${esc(draft.date)}" /></div>
+        <label class="f">Время</label>
+        <div class="field"><input id="ed-time" type="time" value="${esc(draft.time)}" /></div>
+        <label class="f">Место</label>
+        <div class="field"><input id="ed-place" placeholder="Лыжня, зал или онлайн" value="${esc(draft.place)}" /></div>
+        <label class="f">Заметка</label>
+        <div class="field"><input id="ed-note" placeholder="Что взять, какой ход, кому подходит" value="${esc(draft.note)}" /></div>
+        <div class="row">
+          <div><label class="f">Минуты</label><div class="field"><input id="ed-min" inputmode="numeric" value="${esc(draft.min)}" /></div></div>
+          <div><label class="f">Мест</label><div class="field"><input id="ed-cap" inputmode="numeric" value="${esc(draft.cap)}" /></div></div>
+        </div>
+        ${existing ? `<p class="tiny">В списке ${existing.names.length} — ${existing.names.length ? esc(existing.names.join(", ")) : "пока никого"}</p><p class="tiny">Мест нельзя сделать меньше, чем уже записано.</p>` : ""}
+        ${state.editError ? `<p class="booked" style="color:#e7b4b4">${esc(state.editError)}</p>` : ""}
+        <div class="sheet-actions">
+          <button class="pill" id="save-edit">Сохранить</button>
+          ${existing ? `<button class="pill danger" style="margin-top:8px" id="delete-edit">${state.editConfirm ? "Точно удалить" : "Удалить тренировку"}</button>` : ""}
         </div>
       </div>
     </div>`;
@@ -624,10 +749,12 @@ function profile() {
       <div class="suit" style="width:64px;height:64px;border-radius:32px;margin:0;flex:none"></div>
       <div>
         <b>Илья Машков</b>
-        <div class="tiny">Мастер спорта · Одинцово</div>
+        <div class="tiny">${isAdmin() ? "Администратор · календарь с телефона" : "Участник · запись на тренировки"}</div>
         <div class="tiny">Тренер Машков Тим</div>
       </div>
     </div>
+    <div class="card"><h2>${isAdmin() ? "Администратор" : "Участник"}</h2><p>${isAdmin() ? "Это вход Ильи. Во вкладке «Тренировки» он переносит занятие на другую дату, меняет место, время, суть, заметку и число мест." : "Расписание меняет только Илья, когда входит как администратор. Здесь можно записаться на тренировку."}</p></div>
+    <button class="pill ghost" style="margin-bottom:12px" data-go="logout">Сменить вход</button>
     <div class="card"><h2>О команде</h2><p>Беговые лыжи и роллеры. Ход, план и дневник в одном месте.</p></div>
     <div class="row">
       <div class="card"><div class="tiny">Стартов сезона</div><div class="stat">4</div><div class="bars">${[8,14,10,18,12,22,16].map(h => `<i style="height:${h}px"></i>`).join("")}</div></div>
@@ -794,6 +921,12 @@ function login() {
       <label class="f">Пароль</label>
       <div class="field"><input type="password" value="hod" /></div>
       <div style="text-align:right;margin:10px 0 14px"><button class="linkish">Забыли пароль?</button></div>
+      <label class="f">Роль</label>
+      <div class="seg">
+        <button type="button" class="pill ${state.role === "member" ? "" : "ghost"}" data-role="member">Участник</button>
+        <button type="button" class="pill ${state.role === "admin" ? "" : "ghost"}" data-role="admin">Администратор</button>
+      </div>
+      <p class="tiny" style="margin:0 0 14px">${state.role === "admin" ? "Вход Ильи. С телефона можно переносить тренировки, менять место, время и суть." : "Запись на тренировки. Расписание правит администратор."}</p>
       <button class="pill" data-go="enter">${inn ? "Войти" : "Создать аккаунт"}</button>
     </div>`;
 }
@@ -808,6 +941,7 @@ function render() {
   if (state.sheet === "log") html += sheetLog();
   if (state.sheet === "marker") html += sheetMarker();
   if (state.sheet === "book") html += sheetBook();
+  if (state.sheet === "edit") html += sheetEdit();
   document.getElementById("screen").innerHTML = html;
   const phone = document.getElementById("phone");
   const rootTabs = tabs.map(([id]) => id);
@@ -818,6 +952,8 @@ function render() {
 document.body.addEventListener("click", (e) => {
   const ski = e.target.closest("[data-ski]");
   if (ski) { skiShow(Number(ski.dataset.ski)); startSki(); return; }
+  const roleBtn = e.target.closest("[data-role]");
+  if (roleBtn) { state.role = roleBtn.dataset.role === "admin" ? "admin" : "member"; render(); return; }
   const auth = e.target.closest("[data-auth]");
   if (auth) { state.auth = auth.dataset.auth; render(); return; }
   const kind = e.target.closest("[data-kind]");
@@ -870,6 +1006,58 @@ document.body.addEventListener("click", (e) => {
     render();
     return;
   }
+  if (e.target.id === "save-edit" || e.target.id === "delete-edit") {
+    if (!isAdmin()) return;
+    const draft = readEdit();
+    state.editDraft = draft;
+    const existing = sessions.find((session) => session.id === state.editId);
+    if (e.target.id === "delete-edit") {
+      if (!existing) return;
+      if (!state.editConfirm) { state.editConfirm = true; state.editError = ""; render(); return; }
+      delete state.signed[existing.id];
+      sessions.splice(sessions.indexOf(existing), 1);
+      state.sheet = null;
+      render();
+      return;
+    }
+    if (/^\d{2}:\d{2}/.test(draft.time)) draft.time = draft.time.slice(0, 5);
+    const when = parseIso(draft.date);
+    const minutes = Number(draft.min);
+    const spots = Number(draft.cap);
+    const booked = existing ? existing.names.length : 0;
+    if (!draft.title) state.editError = "Напишите, что за тренировка";
+    else if (!when) state.editError = "Дата внутри декабря 2026 или января 2027";
+    else if (!/^\d{2}:\d{2}$/.test(draft.time)) state.editError = "Укажите время";
+    else if (!draft.place) state.editError = "Напишите место";
+    else if (!Number.isInteger(minutes) || minutes < 15 || minutes > 240) state.editError = "Минуты от 15 до 240";
+    else if (!Number.isInteger(spots) || spots < 1 || spots > 80) state.editError = "Мест от 1 до 80";
+    else if (spots < booked) state.editError = `В списке уже ${booked}. Мест не меньше`;
+    else state.editError = "";
+    if (state.editError) { state.editConfirm = false; render(); return; }
+    const item = existing || { uid: nextUid++, names: [] };
+    const oldId = item.id;
+    item.year = when.year;
+    item.month = when.month;
+    item.day = when.day;
+    item.time = draft.time;
+    item.title = draft.title;
+    item.place = draft.place;
+    item.note = draft.note;
+    item.min = minutes;
+    item.cap = spots;
+    item.id = `${when.year}-${when.month}-${when.day}-${draft.time}-${item.uid}`;
+    if (!existing) sessions.push(item);
+    if (oldId && oldId !== item.id && state.signed[oldId]) {
+      state.signed[item.id] = state.signed[oldId];
+      delete state.signed[oldId];
+    }
+    state.calYear = when.year;
+    state.calMonth = when.month;
+    state.calDay = when.day;
+    state.sheet = null;
+    render();
+    return;
+  }
   if (e.target.id === "send") {
     const input = document.getElementById("draft");
     const text = (input && input.value || "").trim();
@@ -884,6 +1072,10 @@ document.body.addEventListener("click", (e) => {
   if (cal && !cal.disabled) { shiftMonth(cal.dataset.cal === "next" ? 1 : -1); render(); return; }
   const dayBtn = e.target.closest("[data-day]");
   if (dayBtn) { state.calDay = Number(dayBtn.dataset.day); render(); return; }
+  const editBtn = e.target.closest("[data-edit]");
+  if (editBtn && isAdmin()) { openEdit(editBtn.dataset.edit); render(); return; }
+  const addBtn = e.target.closest("[data-add]");
+  if (addBtn && isAdmin()) { openEdit(null); render(); return; }
   const book = e.target.closest("[data-book]");
   if (book) {
     state.bookId = book.dataset.book;
@@ -910,7 +1102,14 @@ document.body.addEventListener("click", (e) => {
     render();
     return;
   }
-  if (go === "enter") { state.route = "home"; state.tab = "home"; render(); return; }
+  if (go === "logout") { state.route = "login"; state.sheet = null; render(); return; }
+  if (go === "enter") {
+    state.route = state.role === "admin" ? "train" : "home";
+    state.tab = state.route;
+    state.sheet = null;
+    render();
+    return;
+  }
   if (go === "log") { state.sheet = "log"; render(); return; }
   if (go === "marker") { state.sheet = "marker"; render(); return; }
   if (go === "chat") { state.route = "chat"; state.tab = "chats"; render(); return; }
