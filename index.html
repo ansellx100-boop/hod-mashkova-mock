@@ -75,6 +75,7 @@
   }
   .pill.wine { background: var(--wine); color: var(--cream); }
   .pill.ghost { background: transparent; color: var(--cream); border: 1px solid var(--line); }
+  .pill:disabled { opacity: .4; }
   .chip {
     border: 1px solid var(--line); background: transparent; color: var(--cream-dim);
     border-radius: 999px; padding: 8px 12px; font-size: 13px; font-weight: 650;
@@ -87,9 +88,10 @@
     display: flex; align-items: center; justify-content: space-around; z-index: 8;
   }
   .tab {
-    border: 0; background: transparent; color: var(--muted); flex: 1; min-width: 0;
+    border: 0; background: transparent; color: var(--muted); flex: 1; min-width: 0; padding: 0;
     display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 9px; font-weight: 700;
   }
+  .tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -0.04em; }
   .tab.on { color: var(--cream); }
   .tab .dot {
     width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center;
@@ -206,6 +208,29 @@
     display: grid; place-items: center; font-family: var(--display); font-size: 16px;
   }
   .place.silver { background: #3a2a32; }
+  .icon-btn:disabled { opacity: .3; }
+  .cal-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 12px; }
+  .cal-head b { font-family: var(--display); font-size: 16px; font-weight: 500; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+  .cal-dow { color: var(--muted); font-size: 10px; font-weight: 700; padding-bottom: 2px; }
+  .cal-day {
+    border: 0; background: transparent; color: var(--cream); border-radius: 12px;
+    aspect-ratio: 1; font-size: 13px; font-weight: 750; position: relative; padding: 0;
+  }
+  .cal-day.on { background: var(--wine); color: var(--cream); }
+  .cal-day.today:not(.on) { box-shadow: inset 0 0 0 1px rgba(243,230,212,.45); }
+  .cal-day.has:after {
+    content: ""; position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px;
+    border-radius: 2px; background: var(--wine-2); transform: translateX(-50%);
+  }
+  .cal-day.on.has:after { background: var(--cream); }
+  .cal-pad { aspect-ratio: 1; }
+  .sess-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .sess-time { font-family: var(--display); font-size: 20px; font-weight: 500; }
+  .booked { color: var(--ok); font-weight: 800; font-size: 13px; margin: 8px 0 0; }
+  .roster { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  button.card { display: block; width: 100%; text-align: left; color: inherit; }
+  button.card.mine { border-color: rgba(213,226,204,.45); }
   .hide-tabs .tabs { display: none; }
   .scroll.full { padding-bottom: 24px; }
 
@@ -259,14 +284,21 @@ const state = {
   messages: [
     { who: "Илья", me: false, text: "Завтра бесшажный сбоку. Телефон на уровне бедра, человек целиком, десять секунд." }
   ],
-  draft: ""
+  draft: "",
+  calYear: 2026,
+  calMonth: 12,
+  calDay: 7,
+  bookId: null,
+  bookError: "",
+  athleteName: "",
+  signed: {}
 };
 
 const tabs = [
+  ["ilya", "Илья"],
+  ["train", "Тренировки"],
   ["home", "Сегодня"],
   ["learn", "Ход"],
-  ["people", "Команда"],
-  ["ilya", "Илья"],
   ["chats", "Чаты"],
   ["profile", "Профиль"]
 ];
@@ -275,7 +307,7 @@ function icon(name) {
   const p = {
     home: '<path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-8.5z"/>',
     learn: '<path d="M8 6.5v11l10-5.5-10-5.5z"/>',
-    people: '<path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm8 0a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3 19c.4-2.6 2.4-4 5-4s4.6 1.4 5 4H3zm10 .1c.2-1.6 1-2.9 2.2-3.7 2.2.2 3.8 1.5 4.3 3.7H13z"/>',
+    train: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>',
     chats: '<path d="M3 11.5 12 4l9 7.5-9 8-2.2-2H6.5A2.5 2.5 0 0 1 4 15v-3.5z"/>',
     profile: '<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8c.6-3.2 3.2-5 7-5s6.4 1.8 7 5H5z"/>',
     ilya: '<path d="M12 3.5 14.2 8l5 .7-3.6 3.5.9 5L12 14.8 7.5 17.2l.9-5L4.8 8.7 9.8 8 12 3.5z"/>',
@@ -287,7 +319,7 @@ function icon(name) {
 function tabBar() {
   return `<nav class="tabs">${tabs.map(([id, label]) => `
     <button class="tab ${state.tab === id ? "on" : ""}" data-go="tab:${id}">
-      <span class="dot">${icon(id)}</span>${label}
+      <span class="dot">${icon(id)}</span><span class="tab-label">${label}</span>
     </button>`).join("")}</nav>`;
 }
 
@@ -428,18 +460,140 @@ function result() {
   `, { title: "Разбор", back: "film" });
 }
 
-function people() {
-  const spots = [
-    ["Одинцово", "12 на лыжне Лазутиной"],
-    ["Красногорск", "4 на роллерах"],
-    ["Строгино", "3 в зале ОФП"]
-  ];
+const monthTitle = ["", "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+const monthGen = ["", "января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+const weekDays = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
+const calMonths = [[2026, 12], [2027, 1]];
+const trainWeek = [
+  { dow: 1, time: "10:00", title: "Конёк, равнина", place: "Лыжня Лазутиной, Одинцово", min: 50, cap: 12, seed: ["Анна К.", "Сергей Л."] },
+  { dow: 3, time: "19:00", title: "Эфир · бесшажный", place: "Онлайн, Машков Тим", min: 40, cap: 40, seed: ["Марина", "Олег", "Кирилл"] },
+  { dow: 6, time: "09:30", title: "Длительная", place: "Лыжня Лазутиной, Одинцово", min: 110, cap: 16, seed: ["Анна К."] },
+  { dow: 0, time: "11:00", title: "ОФП", place: "Зал, Строгино", min: 60, cap: 10, seed: ["Игорь", "Лена"] }
+];
+
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+function buildSessions() {
+  const out = [];
+  calMonths.forEach(([year, month]) => {
+    const count = new Date(year, month, 0).getDate();
+    for (let day = 1; day <= count; day++) {
+      const plan = trainWeek.find((item) => item.dow === new Date(year, month - 1, day).getDay());
+      if (!plan) continue;
+      out.push({
+        id: `${year}-${month}-${day}-${plan.time}`,
+        year, month, day,
+        time: plan.time,
+        title: plan.title,
+        place: plan.place,
+        min: plan.min,
+        cap: plan.cap,
+        names: plan.seed.slice()
+      });
+    }
+  });
+  return out;
+}
+
+const sessions = buildSessions();
+
+function sessionsOn(year, month, day) {
+  return sessions
+    .filter((item) => item.year === year && item.month === month && item.day === day)
+    .sort((a, b) => a.time.localeCompare(b.time));
+}
+
+function shiftMonth(dir) {
+  const index = calMonths.findIndex(([year, month]) => year === state.calYear && month === state.calMonth);
+  const next = calMonths[index + dir];
+  if (!next) return;
+  state.calYear = next[0];
+  state.calMonth = next[1];
+  const first = sessions.find((item) => item.year === next[0] && item.month === next[1]);
+  state.calDay = first ? first.day : 1;
+}
+
+function train() {
+  const year = state.calYear;
+  const month = state.calMonth;
+  const lead = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+  const count = new Date(year, month, 0).getDate();
+  const marked = new Set(sessions.filter((item) => item.year === year && item.month === month).map((item) => item.day));
+  const cells = Array(lead).fill(null);
+  for (let day = 1; day <= count; day++) cells.push(day);
+  while (cells.length % 7) cells.push(null);
+  const monthIndex = calMonths.findIndex(([y, m]) => y === year && m === month);
+  const dayName = weekDays[new Date(year, month - 1, state.calDay).getDay()];
+  const daySessions = sessionsOn(year, month, state.calDay);
+  const list = daySessions.length
+    ? daySessions.map((item) => {
+        const mine = state.signed[item.id];
+        const left = item.cap - item.names.length;
+        return `
+          <button class="card ${mine ? "mine" : ""}" data-book="${item.id}">
+            <div class="sess-top">
+              <span class="sess-time">${item.time}</span>
+              <span class="pro">${item.names.length} из ${item.cap}</span>
+            </div>
+            <h2>${item.title}</h2>
+            <p>${item.min} мин · ${item.place}</p>
+            <p class="tiny" style="margin-top:6px">${left > 0 ? `Свободно ${left}` : "Мест нет"} · запись открыта всем</p>
+            ${mine ? `<p class="booked">Вы записаны · ${esc(mine)}</p>` : ""}
+          </button>`;
+      }).join("")
+    : `<div class="card"><h2>В этот день тихо</h2><p>Группы нет. Точка в календаре — день, когда Илья ставит тренировку.</p></div>`;
   return shell(`
-    <h1 class="title">Команда</h1>
-    <p class="kicker">Где сегодня катается Машков Тим</p>
-    ${spots.map(([c, n]) => `<div class="card"><h2>${c}</h2><p>${n}</p></div>`).join("")}
-    <button class="pill wine" data-go="chats">Написать в группу</button>
+    <h1 class="title">Тренировки</h1>
+    <p class="kicker">Расписание Ильи. Записаться может любой, имя указываете сами.</p>
+    <div class="cal-head">
+      <button class="icon-btn" data-cal="prev" ${monthIndex === 0 ? "disabled" : ""} aria-label="Предыдущий месяц">‹</button>
+      <b>${monthTitle[month]} ${year}</b>
+      <button class="icon-btn" data-cal="next" ${monthIndex === calMonths.length - 1 ? "disabled" : ""} aria-label="Следующий месяц">›</button>
+    </div>
+    <div class="cal-grid" aria-label="Календарь тренировок">
+      ${["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((label) => `<div class="cal-dow">${label}</div>`).join("")}
+      ${cells.map((day) => day == null
+        ? `<div class="cal-pad"></div>`
+        : `<button class="cal-day ${day === state.calDay ? "on" : ""} ${year === 2026 && month === 12 && day === 7 ? "today" : ""} ${marked.has(day) ? "has" : ""}" data-day="${day}">${day}</button>`
+      ).join("")}
+    </div>
+    <h2 style="font-size:18px;margin:16px 0 10px">${dayName[0].toUpperCase()}${dayName.slice(1)}, ${state.calDay} ${monthGen[month]}</h2>
+    ${list}
   `, { root: true });
+}
+
+function sheetBook() {
+  const item = sessions.find((session) => session.id === state.bookId);
+  if (!item) return "";
+  const dayName = weekDays[new Date(item.year, item.month - 1, item.day).getDay()];
+  const left = item.cap - item.names.length;
+  return `
+    <div class="sheet-back" data-go="close-sheet">
+      <div class="sheet" data-stop>
+        <div class="grab"></div>
+        <div class="sheet-head"><b>Запись на тренировку</b><button class="icon-btn" data-go="close-sheet">×</button></div>
+        <p class="kicker" style="margin-top:0">${dayName}, ${item.day} ${monthGen[item.month]} · ${item.time}</p>
+        <div class="card">
+          <h2>${item.title}</h2>
+          <p>${item.min} мин · ${item.place}</p>
+          <p class="tiny" style="margin-top:6px">${item.names.length} из ${item.cap}${left > 0 ? ` · свободно ${left}` : " · мест нет"}</p>
+        </div>
+        <label class="f">Имя</label>
+        <div class="field"><input id="book-name" placeholder="Как к вам обращаться" value="${esc(state.athleteName)}" /></div>
+        <p class="tiny">Аккаунт команды не нужен. Записать можно себя или другого человека.</p>
+        ${state.bookError ? `<p class="booked" style="color:#e7b4b4">${esc(state.bookError)}</p>` : ""}
+        <button class="pill" style="margin-top:16px" id="save-book" ${left <= 0 ? "disabled" : ""}>Записаться</button>
+        <button class="pill ghost" style="margin-top:8px" id="unbook">Снять это имя</button>
+        <label class="f">Уже в списке</label>
+        <div class="roster">
+          ${item.names.length
+            ? item.names.map((name) => `<span class="chip ${state.signed[item.id] === name ? "on" : ""}">${esc(name)}</span>`).join("")
+            : `<span class="tiny">Пока никого</span>`}
+        </div>
+      </div>
+    </div>`;
 }
 
 function chats() {
@@ -646,13 +800,14 @@ function login() {
 
 function render() {
   const map = {
-    login, home, weather, learn, people, ilya, chats, chat, profile, diary, film, result
+    login, home, weather, learn, train, ilya, chats, chat, profile, diary, film, result
   };
   let html = "";
   if (state.route.startsWith("lesson:")) html = lesson(state.route.split(":")[1]);
   else html = (map[state.route] || home)();
   if (state.sheet === "log") html += sheetLog();
   if (state.sheet === "marker") html += sheetMarker();
+  if (state.sheet === "book") html += sheetBook();
   document.getElementById("screen").innerHTML = html;
   const phone = document.getElementById("phone");
   const rootTabs = tabs.map(([id]) => id);
@@ -690,6 +845,31 @@ document.body.addEventListener("click", (e) => {
     render();
     return;
   }
+  if (e.target.id === "save-book" || e.target.id === "unbook") {
+    const item = sessions.find((session) => session.id === state.bookId);
+    const input = document.getElementById("book-name");
+    const name = (input && input.value || "").trim();
+    state.athleteName = name;
+    if (!item) return;
+    if (!name) { state.bookError = "Напишите имя"; render(); return; }
+    const same = (listed) => listed.toLowerCase() === name.toLowerCase();
+    if (e.target.id === "unbook") {
+      const before = item.names.length;
+      item.names = item.names.filter((listed) => !same(listed));
+      if (state.signed[item.id] && same(state.signed[item.id])) delete state.signed[item.id];
+      state.bookError = before === item.names.length ? "Этого имени нет в списке" : "";
+      render();
+      return;
+    }
+    if (item.names.some(same)) { state.bookError = "Это имя уже в списке"; render(); return; }
+    if (item.names.length >= item.cap) { state.bookError = "Мест не осталось"; render(); return; }
+    item.names.push(name);
+    if (!state.signed[item.id]) state.signed[item.id] = name;
+    state.bookError = "";
+    state.sheet = null;
+    render();
+    return;
+  }
   if (e.target.id === "send") {
     const input = document.getElementById("draft");
     const text = (input && input.value || "").trim();
@@ -698,6 +878,18 @@ document.body.addEventListener("click", (e) => {
     render();
     const again = document.getElementById("draft");
     if (again) again.focus();
+    return;
+  }
+  const cal = e.target.closest("[data-cal]");
+  if (cal && !cal.disabled) { shiftMonth(cal.dataset.cal === "next" ? 1 : -1); render(); return; }
+  const dayBtn = e.target.closest("[data-day]");
+  if (dayBtn) { state.calDay = Number(dayBtn.dataset.day); render(); return; }
+  const book = e.target.closest("[data-book]");
+  if (book) {
+    state.bookId = book.dataset.book;
+    state.bookError = "";
+    state.sheet = "book";
+    render();
     return;
   }
   const goEl = e.target.closest("[data-go]");
@@ -722,7 +914,7 @@ document.body.addEventListener("click", (e) => {
   if (go === "log") { state.sheet = "log"; render(); return; }
   if (go === "marker") { state.sheet = "marker"; render(); return; }
   if (go === "chat") { state.route = "chat"; state.tab = "chats"; render(); return; }
-  if (go === "chats" || go === "home" || go === "learn" || go === "people" || go === "ilya" || go === "profile" || go === "diary" || go === "weather" || go === "film" || go === "result") {
+  if (go === "chats" || go === "home" || go === "learn" || go === "train" || go === "ilya" || go === "profile" || go === "diary" || go === "weather" || go === "film" || go === "result") {
     state.route = go;
     if (tabs.some(([id]) => id === go)) state.tab = go;
     state.sheet = null;
