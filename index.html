@@ -1173,7 +1173,23 @@ document.body.addEventListener("keydown", (e) => {
     e.preventDefault();
     document.getElementById("send").click();
   }
+  if (e.key === "Enter" && e.target.id === "admin-pass") {
+    e.preventDefault();
+    document.getElementById("save-admin").click();
+  }
 });
+
+if (new URLSearchParams(location.search).get("ilya") === "1") {
+  if (isAdmin()) {
+    state.route = "train";
+    state.tab = "train";
+  } else {
+    state.route = "profile";
+    state.tab = "profile";
+    state.adminError = "";
+    state.sheet = "admin";
+  }
+}
 
 render();
 </script>
