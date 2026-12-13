@@ -280,9 +280,8 @@
   </div>
 <script>
 const state = {
-  route: "login",
+  route: "home",
   tab: "home",
-  auth: "in",
   marker: { sleep: "7,5 ч", legs: "свежие", ready: "8" },
   markerDone: true,
   log: { kind: "Длительная", name: "", note: "", min: "", km: "" },
@@ -296,6 +295,7 @@ const state = {
   bookId: null,
   bookError: "",
   athleteName: "",
+  athletePhone: "",
   signed: {},
   role: "member",
   editId: null,
@@ -482,7 +482,15 @@ const trainWeek = [
 ];
 
 function esc(value) {
-  return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+function personName(person) {
+  return typeof person === "string" ? person : (person && person.name) || "";
+}
+
+function personPhone(person) {
+  return typeof person === "string" ? "" : (person && person.phone) || "";
 }
 
 let nextUid = 1;
@@ -523,7 +531,7 @@ function buildSessions() {
         min: plan.min,
         cap: plan.cap,
         note: "",
-        names: plan.seed.slice(),
+        names: plan.seed.map((name) => ({ name, phone: "" })),
         uid: nextUid++
       });
     }
@@ -593,7 +601,7 @@ function train() {
       <h1 class="title">Тренировки</h1>
       ${isAdmin() ? `<span class="pro">Администратор</span>` : ""}
     </div>
-    <p class="kicker">${isAdmin() ? "С телефона: перенос на другую дату, место, время, суть и число мест." : "Расписание Ильи. Записаться может любой, имя указываете сами."}</p>
+    <p class="kicker">${isAdmin() ? "С телефона: название, содержание, дата, место, время и число мест." : "Расписание Ильи. Запись без регистрации: имя и телефон."}</p>
     <div class="cal-head">
       <button class="icon-btn" data-cal="prev" ${monthIndex === 0 ? "disabled" : ""} aria-label="Предыдущий месяц">‹</button>
       <b>${monthTitle[month]} ${year}</b>
@@ -672,14 +680,16 @@ function sheetBook() {
         </div>
         <label class="f">Имя</label>
         <div class="field"><input id="book-name" placeholder="Как к вам обращаться" value="${esc(state.athleteName)}" /></div>
-        <p class="tiny">Аккаунт команды не нужен. Записать можно себя или другого человека.</p>
+        <label class="f">Телефон</label>
+        <div class="field"><input id="book-phone" inputmode="tel" placeholder="+7 900 000-00-00" value="${esc(state.athletePhone)}" /></div>
+        <p class="tiny">Оба поля обязательны. Регистрация не нужна.</p>
         ${state.bookError ? `<p class="booked" style="color:#e7b4b4">${esc(state.bookError)}</p>` : ""}
         <button class="pill" style="margin-top:16px" id="save-book" ${left <= 0 ? "disabled" : ""}>Записаться</button>
         <button class="pill ghost" style="margin-top:8px" id="unbook">Снять это имя</button>
         <label class="f">Уже в списке</label>
         <div class="roster">
           ${item.names.length
-            ? item.names.map((name) => `<span class="chip ${state.signed[item.id] === name ? "on" : ""}">${esc(name)}</span>`).join("")
+            ? item.names.map((person) => `<span class="chip ${state.signed[item.id] === personName(person) ? "on" : ""}">${esc(personName(person))}${isAdmin() && personPhone(person) ? " · " + esc(personPhone(person)) : ""}</span>`).join("")
             : `<span class="tiny">Пока никого</span>`}
         </div>
       </div>
@@ -711,7 +721,7 @@ function sheetEdit() {
           <div><label class="f">Минуты</label><div class="field"><input id="ed-min" inputmode="numeric" value="${esc(draft.min)}" /></div></div>
           <div><label class="f">Мест</label><div class="field"><input id="ed-cap" inputmode="numeric" value="${esc(draft.cap)}" /></div></div>
         </div>
-        ${existing ? `<p class="tiny">В списке ${existing.names.length} — ${existing.names.length ? esc(existing.names.join(", ")) : "пока никого"}</p><p class="tiny">Мест нельзя сделать меньше, чем уже записано.</p>` : ""}
+        ${existing ? `<p class="tiny">В списке ${existing.names.length} — ${existing.names.length ? esc(existing.names.map((person) => personPhone(person) ? personName(person) + " (" + personPhone(person) + ")" : personName(person)).join(", ")) : "пока никого"}</p><p class="tiny">Мест нельзя сделать меньше, чем уже записано.</p>` : ""}
         ${state.editError ? `<p class="booked" style="color:#e7b4b4">${esc(state.editError)}</p>` : ""}
         <div class="sheet-actions">
           <button class="pill" id="save-edit">Сохранить</button>
@@ -748,13 +758,18 @@ function profile() {
     <div style="display:flex;gap:12px;align-items:center;margin-bottom:14px">
       <div class="suit" style="width:64px;height:64px;border-radius:32px;margin:0;flex:none"></div>
       <div>
-        <b>Илья Машков</b>
-        <div class="tiny">${isAdmin() ? "Администратор · календарь с телефона" : "Участник · запись на тренировки"}</div>
-        <div class="tiny">Тренер Машков Тим</div>
+        <b>${isAdmin() ? "Илья Машков" : "Без аккаунта"}</b>
+        <div class="tiny">${isAdmin() ? "Администратор · календарь с телефона" : "Регистрация не нужна"}</div>
+        <div class="tiny">${isAdmin() ? "Можно менять тренировки" : "На тренировку — имя и телефон"}</div>
       </div>
     </div>
-    <div class="card"><h2>${isAdmin() ? "Администратор" : "Участник"}</h2><p>${isAdmin() ? "Это вход Ильи. Во вкладке «Тренировки» он переносит занятие на другую дату, меняет место, время, суть, заметку и число мест." : "Расписание меняет только Илья, когда входит как администратор. Здесь можно записаться на тренировку."}</p></div>
-    <button class="pill ghost" style="margin-bottom:12px" data-go="logout">Сменить вход</button>
+    <div class="card">
+      <h2>Права Ильи</h2>
+      <p>${isAdmin()
+        ? "На этом телефоне включены права администратора. Во вкладке «Тренировки» можно менять название, содержание, дату, время, место и число мест, добавлять и удалять занятия."
+        : "Регистрация не нужна. Если это телефон Ильи, включите права: календарь можно править самому."}</p>
+      <button class="pill ${isAdmin() ? "ghost" : "wine"}" style="margin-top:12px" data-role="${isAdmin() ? "member" : "admin"}">${isAdmin() ? "Выключить права" : "Включить права Ильи"}</button>
+    </div>
     <div class="card"><h2>О команде</h2><p>Беговые лыжи и роллеры. Ход, план и дневник в одном месте.</p></div>
     <div class="row">
       <div class="card"><div class="tiny">Стартов сезона</div><div class="stat">4</div><div class="bars">${[8,14,10,18,12,22,16].map(h => `<i style="height:${h}px"></i>`).join("")}</div></div>
@@ -906,34 +921,9 @@ function sheetMarker() {
     </div>`;
 }
 
-function login() {
-  const inn = state.auth === "in";
-  return `
-    <div class="scroll full">
-      <div class="hero"><div class="word"><b>МАШКОВ</b><span>ТИМ</span></div></div>
-      <div class="seg">
-        <button class="pill ${inn ? "" : "ghost"}" data-auth="in">Вход</button>
-        <button class="pill ${inn ? "ghost" : ""}" data-auth="up">Регистрация</button>
-      </div>
-      ${inn ? "" : `<label class="f">Имя</label><div class="field"><input placeholder="Как к вам обращаться" /></div>`}
-      <label class="f">Почта</label>
-      <div class="field"><input value="team@mashkov.local" /></div>
-      <label class="f">Пароль</label>
-      <div class="field"><input type="password" value="hod" /></div>
-      <div style="text-align:right;margin:10px 0 14px"><button class="linkish">Забыли пароль?</button></div>
-      <label class="f">Роль</label>
-      <div class="seg">
-        <button type="button" class="pill ${state.role === "member" ? "" : "ghost"}" data-role="member">Участник</button>
-        <button type="button" class="pill ${state.role === "admin" ? "" : "ghost"}" data-role="admin">Администратор</button>
-      </div>
-      <p class="tiny" style="margin:0 0 14px">${state.role === "admin" ? "Вход Ильи. С телефона можно переносить тренировки, менять место, время и суть." : "Запись на тренировки. Расписание правит администратор."}</p>
-      <button class="pill" data-go="enter">${inn ? "Войти" : "Создать аккаунт"}</button>
-    </div>`;
-}
-
 function render() {
   const map = {
-    login, home, weather, learn, train, ilya, chats, chat, profile, diary, film, result
+    home, weather, learn, train, ilya, chats, chat, profile, diary, film, result
   };
   let html = "";
   if (state.route.startsWith("lesson:")) html = lesson(state.route.split(":")[1]);
@@ -954,8 +944,6 @@ document.body.addEventListener("click", (e) => {
   if (ski) { skiShow(Number(ski.dataset.ski)); startSki(); return; }
   const roleBtn = e.target.closest("[data-role]");
   if (roleBtn) { state.role = roleBtn.dataset.role === "admin" ? "admin" : "member"; render(); return; }
-  const auth = e.target.closest("[data-auth]");
-  if (auth) { state.auth = auth.dataset.auth; render(); return; }
   const kind = e.target.closest("[data-kind]");
   if (kind) { state.log.kind = kind.dataset.kind; render(); return; }
   const legs = e.target.closest("[data-legs]");
@@ -984,22 +972,33 @@ document.body.addEventListener("click", (e) => {
   if (e.target.id === "save-book" || e.target.id === "unbook") {
     const item = sessions.find((session) => session.id === state.bookId);
     const input = document.getElementById("book-name");
+    const phoneInput = document.getElementById("book-phone");
     const name = (input && input.value || "").trim();
+    const phone = (phoneInput && phoneInput.value || "").trim();
+    const digits = phone.replace(/\D/g, "");
     state.athleteName = name;
+    state.athletePhone = phone;
     if (!item) return;
-    if (!name) { state.bookError = "Напишите имя"; render(); return; }
-    const same = (listed) => listed.toLowerCase() === name.toLowerCase();
+    const same = (listed) => personName(listed).toLowerCase() === name.toLowerCase();
     if (e.target.id === "unbook") {
+      if (!name) { state.bookError = "Напишите имя, которое снять"; render(); return; }
       const before = item.names.length;
       item.names = item.names.filter((listed) => !same(listed));
-      if (state.signed[item.id] && same(state.signed[item.id])) delete state.signed[item.id];
+      if (state.signed[item.id] && state.signed[item.id].toLowerCase() === name.toLowerCase()) delete state.signed[item.id];
       state.bookError = before === item.names.length ? "Этого имени нет в списке" : "";
+      render();
+      return;
+    }
+    if (!name || digits.length < 10) {
+      state.bookError = !name && digits.length < 10
+        ? "Для записи нужны имя и телефон."
+        : !name ? "Напишите имя." : "В телефоне должно быть не меньше 10 цифр.";
       render();
       return;
     }
     if (item.names.some(same)) { state.bookError = "Это имя уже в списке"; render(); return; }
     if (item.names.length >= item.cap) { state.bookError = "Мест не осталось"; render(); return; }
-    item.names.push(name);
+    item.names.push({ name, phone });
     if (!state.signed[item.id]) state.signed[item.id] = name;
     state.bookError = "";
     state.sheet = null;
@@ -1098,14 +1097,6 @@ document.body.addEventListener("click", (e) => {
     const tab = go.split(":")[1];
     state.tab = tab;
     state.route = tab;
-    state.sheet = null;
-    render();
-    return;
-  }
-  if (go === "logout") { state.route = "login"; state.sheet = null; render(); return; }
-  if (go === "enter") {
-    state.route = state.role === "admin" ? "train" : "home";
-    state.tab = state.route;
     state.sheet = null;
     render();
     return;
