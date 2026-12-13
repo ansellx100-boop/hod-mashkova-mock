@@ -189,6 +189,7 @@
     position: absolute; left: 16px; bottom: 14px; font-family: var(--display); letter-spacing: .14em; font-size: 13px;
   }
   .figure { position: absolute; left: 46%; top: 18px; }
+  a.list-btn { text-decoration: none; color: inherit; }
   .list-btn {
     width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line);
     border-radius: 18px; padding: 14px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;
@@ -289,7 +290,7 @@
       <div class="status"><span>15:53</span><span class="sig">●●● LTE</span></div>
       <div class="screen" id="screen"></div>
     </div>
-    <div class="caption">Макет iOS · Ход Машкова · Машков Тим</div>
+    <div class="caption">Макет iOS · Ski Friends Mashkov Team</div>
   </div>
 <script>
 const state = {
@@ -335,9 +336,9 @@ const REVIEW_EMAIL = "razbor@mashkov.ru";
 let reviewFile = null;
 
 const tabs = [
-  ["ilya", "Илья"],
+  ["ilya", "Club"],
   ["train", "Тренировки"],
-  ["starts", "Старты"],
+  ["starts", "Camps"],
   ["review", "Разбор"],
   ["chats", "Чаты"]
 ];
@@ -813,7 +814,7 @@ function season() {
       </div>`;
   }).join("");
   return shell(`
-    <h1 class="title">Старты</h1>
+    <h1 class="title">Camps</h1>
     <p class="kicker">${isAdmin() ? "Можно менять название, даты и текст, добавить или убрать старт." : "Пока один старт. Даты — с сайта марафона. Можно записаться и поехать с Ильёй."}</p>
     ${isAdmin() ? `<span class="pro" style="display:inline-block;margin-bottom:12px">Администратор</span>` : ""}
     ${list || `<div class="card"><p>Пока пусто.</p></div>`}
@@ -904,9 +905,15 @@ function chats() {
       <h1 class="title">Чаты</h1>
     </div>
     <button class="list-btn" data-go="chat" style="margin-top:16px">
-      <div><b>Группа Машков Тим</b><span>${state.messages[state.messages.length-1].text.slice(0, 42)}…</span></div>
+      <div><b>Ski Friends Mashkov Team</b><span>${state.messages[state.messages.length-1].text.slice(0, 42)}…</span></div>
       <span>›</span>
     </button>
+    <h2 style="font-size:18px;margin:18px 0 10px">Соцсети</h2>
+    <a class="list-btn" href="https://profi.ru/profile/MashkovIN/" target="_blank" rel="noopener">
+      <div><b>Профи.ру</b><span>Илья Машков · тренер, открытая карточка</span></div>
+      <span>›</span>
+    </a>
+    <p class="tiny">Instagram, ВКонтакте и Telegram именно этой команды в открытом доступе не нашлись. Если пришлёте ссылки, добавлю их сюда.</p>
   `, { root: true });
 }
 
@@ -1016,15 +1023,33 @@ function ilya() {
       <img src="photos/ilya-trail.jpg" alt="Илья Машков" />
       <div class="veil"></div>
     </div>
-    <h1 class="title">Илья Машков</h1>
-    <p class="kicker">Мастер спорта · 1983 · Московская область</p>
-    <div class="ilya-badges">
-      <span>Сборная России</span>
-      <span>Кубок мира</span>
-      <span>Марафонская команда</span>
+    <p class="kicker" style="margin-top:0">Club</p>
+    <h1 class="title" style="font-size:26px">Ski Friends Mashkov Team</h1>
+    <p class="kicker">Тренер — Илья Машков, мастер спорта</p>
+    <h2 style="font-size:18px;margin:4px 0 10px">Где занимаемся</h2>
+    <div class="card"><h2>Одинцово</h2><p>Парк Ларисы Лазутиной, лыжня. Основное место зимой.</p></div>
+    <div class="card"><h2>Строгино</h2><p>База тренера. ОФП и работа рядом с метро.</p></div>
+    <div class="card"><h2>Красногорск</h2><p>Лыжероллеры. Выезд также в Николину Гору, Рузу и Звенигород.</p></div>
+    <div class="card"><h2>Онлайн</h2><p>Разбор хода по видео, если нет возможности приехать.</p></div>
+    <h2 style="font-size:18px;margin:4px 0 10px">Какие тренировки</h2>
+    <div class="card"><h2>Беговые лыжи</h2><p>Конёк и классика. Техника, длительная, скорость.</p></div>
+    <div class="card"><h2>Лыжероллеры</h2><p>Лето и межсезонье, тот же ход без снега.</p></div>
+    <div class="card"><h2>ОФП</h2><p>Сила, корпус и восстановление для лыжника.</p></div>
+    <div class="card"><h2>Кемпы и старты</h2><p>Выезды команды. Ближайший — на вкладке Camps.</p></div>
+    <h2 style="font-size:18px;margin:4px 0 10px">Стоимость</h2>
+    <div class="card">
+      <h2>Индивидуально</h2>
+      <p>Беговые лыжи · 3 500–4 000 ₽ / 60 мин<br>Лыжероллеры · 4 000 ₽ / 60 мин<br>ОФП и ходьба · 2 500 ₽ / 60 мин</p>
+      <p class="quote" style="margin-top:8px">В индивидуальную тренировку уже входит разбор техники: видеоаналитика и искусственный интеллект.</p>
     </div>
     <div class="card">
-      <p class="quote">Гонщик сборной России и Русской марафонской команды. На Кубке мира в Демино был восьмым в масс-старте, в сезоне 2013/14 — десятым в Ливиньо и шестым в Лиенце. Училище олимпийского резерва и академия физкультуры. Призёр зимней Универсиады 2009 года в дуатлоне. Сейчас ведёт Машков Тим: лыжи, бег и ход.</p>
+      <h2>Группа и отдельный разбор</h2>
+      <p>Группа · 1 500 ₽ / 90 мин</p>
+      <p class="quote" style="margin-top:8px">Если это не индивидуальная тренировка, разбор техники считается отдельно.</p>
+    </div>
+    <h2 style="font-size:18px;margin:4px 0 10px">Тренер</h2>
+    <div class="card">
+      <p class="quote">Гонщик сборной России и Русской марафонской команды. На Кубке мира в Демино был восьмым в масс-старте, в сезоне 2013/14 — десятым в Ливиньо и шестым в Лиенце. Ведёт Ski Friends Mashkov Team: лыжи, бег и ход.</p>
     </div>
     <h2 style="font-size:18px;margin:4px 0 10px">Сборная</h2>
     ${career.map((item) => row(item, item[0] === "09")).join("")}
