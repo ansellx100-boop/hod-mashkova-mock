@@ -298,6 +298,7 @@ const state = {
   athletePhone: "",
   signed: {},
   role: "member",
+  adminError: "",
   editId: null,
   editError: "",
   editConfirm: false,
@@ -511,8 +512,21 @@ function parseIso(value) {
   return { year, month, day };
 }
 
+const ADMIN_KEY = "hod-ilya-admin";
+const ADMIN_HASH = "808b890ecb584b4a4bc2b8d94d5ea7eab2728b3747b665c4df7e18c1babd0632";
+
 function isAdmin() {
   return state.role === "admin";
+}
+
+try {
+  if (localStorage.getItem(ADMIN_KEY) === "1") state.role = "admin";
+} catch (e) {}
+
+async function sha256(text) {
+  const data = new TextEncoder().encode(text);
+  const buf = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(buf)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function buildSessions() {
@@ -764,11 +778,11 @@ function profile() {
       </div>
     </div>
     <div class="card">
-      <h2>Права Ильи</h2>
+      <h2>${isAdmin() ? "Вход Ильи" : "Календарь"}</h2>
       <p>${isAdmin()
-        ? "На этом телефоне включены права администратора. Во вкладке «Тренировки» можно менять название, содержание, дату, время, место и число мест, добавлять и удалять занятия."
-        : "Регистрация не нужна. Если это телефон Ильи, включите права: календарь можно править самому."}</p>
-      <button class="pill ${isAdmin() ? "ghost" : "wine"}" style="margin-top:12px" data-role="${isAdmin() ? "member" : "admin"}">${isAdmin() ? "Выключить права" : "Включить права Ильи"}</button>
+        ? "Вы вошли как Илья. Во вкладке «Тренировки» можно менять название, содержание, дату, время, место и число мест."
+        : "Регистрация не нужна. Менять тренировки может только Илья: у него отдельный вход, обычная кнопка прав не даёт."}</p>
+      <button class="pill ${isAdmin() ? "ghost" : ""}" style="margin-top:12px" data-go="${isAdmin() ? "admin-out" : "admin-in"}">${isAdmin() ? "Выйти" : "Вход Ильи"}</button>
     </div>
     <div class="card"><h2>О команде</h2><p>Беговые лыжи и роллеры. Ход, план и дневник в одном месте.</p></div>
     <div class="row">
@@ -921,6 +935,21 @@ function sheetMarker() {
     </div>`;
 }
 
+function sheetAdmin() {
+  return `
+    <div class="sheet-back" data-go="close-sheet">
+      <div class="sheet" data-stop>
+        <div class="grab"></div>
+        <div class="sheet-head"><b>Вход Ильи</b><button class="icon-btn" data-go="close-sheet">×</button></div>
+        <p class="tiny">Этот вход не для участников. Пароль проверяется отдельно, регистрация команды его не открывает.</p>
+        <label class="f">Пароль</label>
+        <div class="field"><input id="admin-pass" type="password" autocomplete="current-password" placeholder="Пароль Ильи" /></div>
+        ${state.adminError ? `<p class="booked" style="color:#e7b4b4">${esc(state.adminError)}</p>` : ""}
+        <button class="pill" style="margin-top:16px" id="save-admin">Войти</button>
+      </div>
+    </div>`;
+}
+
 function render() {
   const map = {
     home, weather, learn, train, ilya, chats, chat, profile, diary, film, result
@@ -932,6 +961,7 @@ function render() {
   if (state.sheet === "marker") html += sheetMarker();
   if (state.sheet === "book") html += sheetBook();
   if (state.sheet === "edit") html += sheetEdit();
+  if (state.sheet === "admin") html += sheetAdmin();
   document.getElementById("screen").innerHTML = html;
   const phone = document.getElementById("phone");
   const rootTabs = tabs.map(([id]) => id);
@@ -942,14 +972,28 @@ function render() {
 document.body.addEventListener("click", (e) => {
   const ski = e.target.closest("[data-ski]");
   if (ski) { skiShow(Number(ski.dataset.ski)); startSki(); return; }
-  const roleBtn = e.target.closest("[data-role]");
-  if (roleBtn) { state.role = roleBtn.dataset.role === "admin" ? "admin" : "member"; render(); return; }
   const kind = e.target.closest("[data-kind]");
   if (kind) { state.log.kind = kind.dataset.kind; render(); return; }
   const legs = e.target.closest("[data-legs]");
   if (legs) { state.marker.legs = legs.dataset.legs; render(); return; }
   const ready = e.target.closest("[data-ready]");
   if (ready) { state.marker.ready = ready.dataset.ready; render(); return; }
+  if (e.target.id === "save-admin") {
+    const input = document.getElementById("admin-pass");
+    const value = input ? input.value : "";
+    sha256(value).then((hash) => {
+      if (hash === ADMIN_HASH) {
+        state.role = "admin";
+        state.adminError = "";
+        state.sheet = null;
+        try { localStorage.setItem(ADMIN_KEY, "1"); } catch (err) {}
+      } else {
+        state.adminError = "Неверный пароль. Этот вход только для Ильи.";
+      }
+      render();
+    });
+    return;
+  }
   if (e.target.id === "save-marker") {
     const sleep = document.getElementById("mk-sleep");
     if (sleep) state.marker.sleep = sleep.value;
@@ -1098,6 +1142,14 @@ document.body.addEventListener("click", (e) => {
     state.tab = tab;
     state.route = tab;
     state.sheet = null;
+    render();
+    return;
+  }
+  if (go === "admin-in") { state.adminError = ""; state.sheet = "admin"; render(); return; }
+  if (go === "admin-out") {
+    state.role = "member";
+    state.sheet = null;
+    try { localStorage.removeItem(ADMIN_KEY); } catch (err) {}
     render();
     return;
   }
