@@ -1129,25 +1129,6 @@ function startSki() {
 }
 
 function ilya() {
-  const career = [
-    ["8", "Демино · 30 янв 2009", "Кубок мира, 15 км масс-старт, свободный", "36:07.7"],
-    ["10", "Ливиньо · 15 дек 2013", "Кубок мира, La Sgambeda, 42 км", "1:33:36.5"],
-    ["6", "Лиенц · 19 янв 2014", "Кубок мира, марафон", "1:50:41.3"],
-    ["09", "Универсиада · 2009", "Дуатлон, призёр", "сборная"]
-  ];
-  const recent = [
-    ["1", "Сахалин · 21 фев 2026", "50 км свободным · 1-е в М40", "2:32:59 · 20-й из 411"],
-    ["1", "Добрая лыжня · 1 мар 2026", "5 км · 1-е место", "13:17 · из 129"]
-  ];
-  const row = ([place, title, sub, time], silver) => `
-    <div class="card res">
-      <div class="place ${silver ? "silver" : ""}">${place}</div>
-      <div>
-        <b>${title}</b>
-        <p>${sub}</p>
-        <div class="tiny">${time}</div>
-      </div>
-    </div>`;
   return shell(`
     <div class="ilya-hero">
       <img src="photos/ilya-trail.jpg" alt="Илья Машков" />
@@ -1156,16 +1137,6 @@ function ilya() {
     <p class="kicker" style="margin-top:0">Club</p>
     <h1 class="title" style="font-size:26px">Ski Friends Mashkov Team</h1>
     <p class="kicker">Тренер — Илья Машков, мастер спорта</p>
-    <h2 style="font-size:18px;margin:4px 0 10px">Где занимаемся</h2>
-    <div class="card"><h2>Одинцово</h2><p>Парк Ларисы Лазутиной, лыжня. Основное место зимой.</p></div>
-    <div class="card"><h2>Строгино</h2><p>База тренера. ОФП и работа рядом с метро.</p></div>
-    <div class="card"><h2>Красногорск</h2><p>Лыжероллеры. Выезд также в Николину Гору, Рузу и Звенигород.</p></div>
-    <div class="card"><h2>Онлайн</h2><p>Разбор хода по видео, если нет возможности приехать.</p></div>
-    <h2 style="font-size:18px;margin:4px 0 10px">Какие тренировки</h2>
-    <div class="card"><h2>Беговые лыжи</h2><p>Конёк и классика. Техника, длительная, скорость.</p></div>
-    <div class="card"><h2>Лыжероллеры</h2><p>Лето и межсезонье, тот же ход без снега.</p></div>
-    <div class="card"><h2>ОФП</h2><p>Сила, корпус и восстановление для лыжника.</p></div>
-    <div class="card"><h2>Кемпы и старты</h2><p>Календарь марафонов и московских гонок — на соседней вкладке.</p></div>
     <h2 style="font-size:18px;margin:4px 0 10px">Стоимость</h2>
     <div class="card">
       <h2>Персонально</h2>
@@ -1209,10 +1180,6 @@ function ilya() {
         <li><i></i><span>Тренировки с собственным весом</span></li>
       </ul>
     </div>
-    <h2 style="font-size:18px;margin:4px 0 10px">Сборная</h2>
-    ${career.map((item) => row(item, item[0] === "09")).join("")}
-    <h2 style="font-size:18px;margin:4px 0 10px">Последние старты</h2>
-    ${recent.map((item, i) => row(item, item[0] !== "1")).join("")}
     <h2 style="font-size:18px;margin:4px 0 10px">На лыжне</h2>
     <div class="ski-carousel" aria-label="Илья Машков на лыжах">
       <button class="ski-arrow prev" data-ski="-1" aria-label="Предыдущее фото">‹</button>
