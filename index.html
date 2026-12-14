@@ -221,6 +221,26 @@
   }
   .ski-arrow.prev { left: 8px; }
   .ski-arrow.next { right: 8px; }
+  .price-line {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+    padding: 9px 0; border-top: 1px solid var(--line); font-size: 15px;
+  }
+  .price-line:first-of-type { border-top: 0; padding-top: 2px; }
+  .price-line b { font-weight: 700; }
+  .price-line span { font-family: var(--display); font-size: 18px; font-weight: 500; letter-spacing: -0.03em; color: var(--cream); }
+  .folio-kicker {
+    font-family: var(--display); font-size: 11px; letter-spacing: .12em; color: var(--wine-2); margin-bottom: 4px;
+  }
+  .folio ul { list-style: none; margin: 10px 0 0; padding: 0; }
+  .folio li {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 9px 0; border-top: 1px solid var(--line);
+    color: var(--cream); font-size: 14px; line-height: 1.35;
+  }
+  .folio li:first-child { border-top: 0; padding-top: 2px; }
+  .folio li i {
+    flex: none; width: 6px; height: 6px; margin-top: 6px; border-radius: 3px; background: var(--wine-2);
+  }
   .res { display: flex; gap: 10px; align-items: flex-start; }
   .place {
     min-width: 46px; height: 46px; border-radius: 14px; background: var(--wine);
@@ -909,11 +929,18 @@ function chats() {
       <span>›</span>
     </button>
     <h2 style="font-size:18px;margin:18px 0 10px">Соцсети</h2>
+    <a class="list-btn" href="https://vk.ru/id710383964" target="_blank" rel="noopener">
+      <div><b>ВКонтакте</b><span>Илья Машков</span></div>
+      <span>›</span>
+    </a>
+    <a class="list-btn" href="https://www.facebook.com/il.a.maskov" target="_blank" rel="noopener">
+      <div><b>Facebook</b><span>Илья Машков</span></div>
+      <span>›</span>
+    </a>
     <a class="list-btn" href="https://profi.ru/profile/MashkovIN/" target="_blank" rel="noopener">
       <div><b>Профи.ру</b><span>Илья Машков · тренер, открытая карточка</span></div>
       <span>›</span>
     </a>
-    <p class="tiny">Instagram, ВКонтакте и Telegram именно этой команды в открытом доступе не нашлись. Если пришлёте ссылки, добавлю их сюда.</p>
   `, { root: true });
 }
 
@@ -1038,18 +1065,46 @@ function ilya() {
     <div class="card"><h2>Кемпы и старты</h2><p>Выезды команды. Ближайший — на вкладке Camps.</p></div>
     <h2 style="font-size:18px;margin:4px 0 10px">Стоимость</h2>
     <div class="card">
-      <h2>Индивидуально</h2>
-      <p>Беговые лыжи · 3 500–4 000 ₽ / 60 мин<br>Лыжероллеры · 4 000 ₽ / 60 мин<br>ОФП и ходьба · 2 500 ₽ / 60 мин</p>
-      <p class="quote" style="margin-top:8px">В индивидуальную тренировку уже входит разбор техники: видеоаналитика и искусственный интеллект.</p>
+      <h2>Персонально</h2>
+      <div class="price-line"><b>60 мин</b><span>4 000 ₽</span></div>
+      <div class="price-line"><b>90 мин</b><span>5 500 ₽</span></div>
+      <p class="quote" style="margin-top:8px">В персональную тренировку уже входит разбор техники: видеоаналитика и искусственный интеллект.</p>
     </div>
     <div class="card">
-      <h2>Группа и отдельный разбор</h2>
-      <p>Группа · 1 500 ₽ / 90 мин</p>
-      <p class="quote" style="margin-top:8px">Если это не индивидуальная тренировка, разбор техники считается отдельно.</p>
+      <h2>Минигруппы по расписанию</h2>
+      <div class="price-line"><b>90 мин</b><span>2 000 ₽</span></div>
+      <p class="quote" style="margin-top:8px">Если это не персональная тренировка, разбор техники считается отдельно.</p>
     </div>
-    <h2 style="font-size:18px;margin:4px 0 10px">Тренер</h2>
-    <div class="card">
-      <p class="quote">Гонщик сборной России и Русской марафонской команды. На Кубке мира в Демино был восьмым в масс-старте, в сезоне 2013/14 — десятым в Ливиньо и шестым в Лиенце. Ведёт Ski Friends Mashkov Team: лыжи, бег и ход.</p>
+    <h2 style="font-size:18px;margin:4px 0 10px">Портфолио</h2>
+    <div class="card folio">
+      <div class="folio-kicker">01</div>
+      <h2>Образование и сертификаты</h2>
+      <ul>
+        <li><i></i><span>Высшее образование, МГАФК</span></li>
+        <li><i></i><span>Сертификат ФФАР «Инструктор тренажёрного зала. Модуль-1»</span></li>
+      </ul>
+    </div>
+    <div class="card folio">
+      <div class="folio-kicker">02</div>
+      <h2>Творческие и спортивные достижения</h2>
+      <ul>
+        <li><i></i><span>Мастер спорта по лыжным гонкам</span></li>
+        <li><i></i><span>Чемпион России</span></li>
+        <li><i></i><span>Призёр Всемирной универсиады</span></li>
+        <li><i></i><span>Победитель и призёр международных и всероссийских марафонов в лыжных гонках</span></li>
+      </ul>
+    </div>
+    <div class="card folio">
+      <div class="folio-kicker">03</div>
+      <h2>Фитнес-специализация</h2>
+      <ul>
+        <li><i></i><span>Беговые лыжи</span></li>
+        <li><i></i><span>Скандинавская ходьба</span></li>
+        <li><i></i><span>Тренировки по технике бега</span></li>
+        <li><i></i><span>Функциональный тренинг</span></li>
+        <li><i></i><span>Тренировки на повышение выносливости, скоростно-силовых качеств и координационных способностей</span></li>
+        <li><i></i><span>Тренировки с собственным весом</span></li>
+      </ul>
     </div>
     <h2 style="font-size:18px;margin:4px 0 10px">Сборная</h2>
     ${career.map((item) => row(item, item[0] === "09")).join("")}
