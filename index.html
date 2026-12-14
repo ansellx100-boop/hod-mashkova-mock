@@ -91,7 +91,7 @@
     border: 0; background: transparent; color: var(--muted); flex: 1; min-width: 0; padding: 0;
     display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 9px; font-weight: 700;
   }
-  .tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -0.04em; }
+  .tab-label { max-width: 72px; letter-spacing: -0.04em; line-height: 1.05; text-align: center; }
   .tab.on { color: var(--cream); }
   .tab .dot {
     width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center;
@@ -247,6 +247,29 @@
     display: grid; place-items: center; font-family: var(--display); font-size: 16px;
   }
   .place.silver { background: #3a2a32; }
+  .month { font-family: var(--display); font-size: 13px; font-weight: 500; letter-spacing: .04em; color: var(--cream-dim); margin: 16px 0 8px; }
+  .race {
+    width: 100%; text-align: left; color: inherit; font: inherit;
+    display: flex; gap: 10px; align-items: flex-start;
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 10px 12px; margin: 0 0 8px;
+  }
+  button.race { cursor: pointer; }
+  .race.mine { border-color: rgba(213,226,204,.45); }
+  .race-date { width: 34px; flex: none; text-align: center; padding-top: 1px; }
+  .race-date b { display: block; font-family: var(--display); font-size: 15px; font-weight: 500; line-height: 1; }
+  .race-date span { display: block; margin-top: 3px; font-size: 10px; color: var(--muted); text-transform: lowercase; }
+  .race-main { flex: 1; min-width: 0; }
+  .race-main b { display: block; font-size: 14px; line-height: 1.25; }
+  .race-main span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+  .race-tag {
+    flex: none; margin-top: 1px; font-size: 10px; font-weight: 800; letter-spacing: .02em;
+    border: 1px solid var(--line); border-radius: 999px; padding: 3px 6px; color: var(--cream-dim);
+  }
+  .race-tag.msk { color: var(--cream); border-color: rgba(180, 51, 76, .55); }
+  .race-tag.grom { color: var(--ok); border-color: rgba(213, 226, 204, .35); }
+  .race-actions { display: flex; gap: 8px; margin-top: 8px; }
+  .race-actions .pill { padding: 8px 10px; font-size: 13px; }
   .icon-btn:disabled { opacity: .3; }
   .cal-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 12px; }
   .cal-head b { font-family: var(--display); font-size: 16px; font-weight: 500; }
@@ -358,7 +381,7 @@ let reviewFile = null;
 const tabs = [
   ["ilya", "Club"],
   ["train", "Тренировки"],
-  ["starts", "Camps"],
+  ["starts", "Кэмпы и старты"],
   ["review", "Разбор"],
   ["chats", "Чаты"]
 ];
@@ -809,35 +832,115 @@ const starts = [
   }
 ];
 
+const calendar = [
+  { sort: "2026-12-27", day: "27", mon: "дек", month: "Декабрь", title: "TOPSKI Family · Панжинский", meta: "Одинцово, парк Лазутиной · 2,5, 5 и 10 км · свободный", tag: "Москва", kind: "msk" },
+  { sort: "2026-12-31", day: "31", mon: "дек", month: "Декабрь", title: "Манжосовская", meta: "Одинцово, парк Лазутиной · 57-я · 600 м – 16,5 км · свободный", tag: "Москва", kind: "msk" },
+  { sort: "2027-01-09", day: "9", mon: "янв", month: "Январь", title: "Лыжня в Лавру", meta: "Нововоронино · 50 и 25 км", tag: "Гром", kind: "grom" },
+  { sort: "2027-01-16", day: "16", mon: "янв", month: "Январь", title: "Ночной Гром 15К", meta: "Парк Мещерский · 15 км", tag: "Гром", kind: "grom" },
+  { sort: "2027-01-23", day: "23", mon: "янв", month: "Январь", title: "Экопарк-Алмаз-Ski", meta: "Рязань · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-01-24", day: "24", mon: "янв", month: "Январь", title: "Вологда-марафон Кирики-Улита", meta: "Болтино · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-01-24b", day: "24", mon: "янв", month: "Январь", title: "Скиатлон Гром", meta: "Альфа-Битца · 5+5 и 10+10 км · спутники 5 и 10 км коньком", tag: "Гром", kind: "grom" },
+  { sort: "2027-01-24c", day: "24", mon: "янв", month: "Январь", title: "TOPSKI Family · Панжинский", meta: "Лужники · лыжная гонка", tag: "Москва", kind: "msk" },
+  { sort: "2027-01-30", day: "30", mon: "янв", month: "Январь", title: "Сокольи Горы", meta: "Самара · 50 и 30 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-01-31", day: "31", mon: "янв", month: "Январь", title: "Сокольи Горы", meta: "Самара · 30 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-02-07", day: "7", mon: "фев", month: "Февраль", title: "Московский лыжный марафон", meta: "Москва · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-02-12", day: "12", mon: "фев", month: "Февраль", title: "Галичское Заозерье", meta: "Галич · 12–13 февраля · 50 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-02-12b", day: "12", mon: "фев", month: "Февраль", title: "Гонка Легкова", meta: "Лужники · 12–14 февраля · 13-го любители, 10 км свободным", tag: "Москва", kind: "msk" },
+  { sort: "2027-02-13", day: "13", mon: "фев", month: "Февраль", title: "Камский марафон", meta: "Набережные Челны · 50 и 30 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-02-13b", day: "13", mon: "фев", month: "Февраль", title: "Гром 30К", meta: "Парк Мещерский · 30 и 15 км", tag: "Гром", kind: "grom" },
+  { sort: "2027-02-14", day: "14", mon: "фев", month: "Февраль", title: "Марафон МВТУ", meta: "Москва · 50 и 25 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-02-14b", day: "14", mon: "фев", month: "Февраль", title: "Галичское Заозерье", meta: "Галич · 20 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-02-21", day: "21", mon: "фев", month: "Февраль", title: "Красногорский марафон", meta: "Красногорск · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-02-21b", day: "21", mon: "фев", month: "Февраль", title: "Нижегородский марафон", meta: "Нижний Новгород · 50 и 30 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-02-21c", day: "21", mon: "фев", month: "Февраль", title: "Котовский марафон", meta: "Котовск · Трасса Мужества · 50 и 30 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-02-21d", day: "21", mon: "фев", month: "Февраль", title: "Веденинский марафон", meta: "Тула · 21–22 февраля · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-02-21e", day: "21", mon: "фев", month: "Февраль", title: "Троицкий марафон", meta: "Троицкое · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-02-21f", day: "21", mon: "фев", month: "Февраль", title: "Токсово", meta: "Токсово · 21–22 февраля · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-02-21g", day: "21", mon: "фев", month: "Февраль", title: "Токсово", meta: "Токсово · 21–22 февраля · 25 и 10 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-02-21h", day: "21", mon: "фев", month: "Февраль", title: "IT Ski Race", meta: "Головино, трасса «Истина» · 5, 10, 20 и 30 км · свободный", tag: "Москва", kind: "msk" },
+  { sort: "2027-02-22", day: "22", mon: "фев", month: "Февраль", title: "Троицкий марафон", meta: "Троицкое · 30 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-02-22b", day: "22", mon: "фев", month: "Февраль", title: "Европа — Азия", meta: "Первоуральск · 50 и 30 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-02-22c", day: "22", mon: "фев", month: "Февраль", title: "Докторский марафон", meta: "Обнинск · 22–23 февраля · 50 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-02-22d", day: "22", mon: "фев", month: "Февраль", title: "TOPSKI Family · Панжинский", meta: "Одинцово · лыжная гонка", tag: "Москва", kind: "msk" },
+  { sort: "2027-02-23", day: "23", mon: "фев", month: "Февраль", title: "Веденинский марафон", meta: "Тула · 50 и 25 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-02-27", day: "27", mon: "фев", month: "Февраль", title: "Азия — Европа — Азия", meta: "Новоуральск · 50 и 30 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-02-27b", day: "27", mon: "фев", month: "Февраль", title: "KareliaSkiFest Ладога", meta: "Питкяранта · 60 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-02-27c", day: "27", mon: "фев", month: "Февраль", title: "Сахалинский марафон", meta: "Южно-Сахалинск · 50 км свободным · на следующий день классика", tag: "RL", kind: "rl", bookId: "st1" },
+  { sort: "2027-02-27d", day: "27", mon: "фев", month: "Февраль", title: "Праздник Севера", meta: "Мурманск · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-02-27e", day: "27", mon: "фев", month: "Февраль", title: "Гром 50К", meta: "Парк Мещерский · 50 км · эстафета 4×12,5 км", tag: "Гром", kind: "grom" },
+  { sort: "2027-02-28", day: "28", mon: "фев", month: "Февраль", title: "Сахалинский марафон", meta: "Южно-Сахалинск · 50 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-02-28b", day: "28", mon: "фев", month: "Февраль", title: "Праздник Севера", meta: "Мурманск · 50 и 25 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-03-05", day: "5", mon: "мар", month: "Март", title: "Деминские спутники", meta: "Рыбинск · 30, 10 и 5 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-06", day: "6", mon: "мар", month: "Март", title: "Деминский марафон", meta: "Рыбинск · 50 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-06b", day: "6", mon: "мар", month: "Март", title: "БАМ Ангара", meta: "Иркутск · 55 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-06c", day: "6", mon: "мар", month: "Март", title: "Тольяттинский марафон", meta: "Тольятти · 50 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-06d", day: "6", mon: "мар", month: "Март", title: "Казанский марафон", meta: "Казань · 50 и 30 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-06e", day: "6", mon: "мар", month: "Март", title: "Томский марафон", meta: "Томск · 25 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-03-07", day: "7", mon: "мар", month: "Март", title: "Деминский марафон", meta: "Рыбинск · 30 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-03-07b", day: "7", mon: "мар", month: "Март", title: "Томский марафон", meta: "Томск · 50 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-07c", day: "7", mon: "мар", month: "Март", title: "Владимирский Проку", meta: "Владимир · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-08", day: "8", mon: "мар", month: "Март", title: "Уфимский марафон", meta: "Уфа · 50 и 30 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-13", day: "13", mon: "мар", month: "Март", title: "Марафон МГУ", meta: "Красногорск · 50 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-13b", day: "13", mon: "мар", month: "Март", title: "Марафон Кулаковой", meta: "Ижевск · 50 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-14", day: "14", mon: "мар", month: "Март", title: "Марафон Кулаковой", meta: "Ижевск · 32 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-03-20", day: "20", mon: "мар", month: "Март", title: "Кузбасс-Ski", meta: "Кемерово · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-20b", day: "20", mon: "мар", month: "Март", title: "Кубок Устьи", meta: "Малиновка · 20–21 марта · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-20c", day: "20", mon: "мар", month: "Март", title: "Шижма", meta: "Верхошижемье · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-21", day: "21", mon: "мар", month: "Март", title: "Апатитский марафон", meta: "Апатиты · 50 и 30 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-21b", day: "21", mon: "мар", month: "Март", title: "Кубок Устьи", meta: "Малиновка · 25 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-03-21c", day: "21", mon: "мар", month: "Март", title: "Шижма", meta: "Верхошижемье · 30 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-03-27", day: "27", mon: "мар", month: "Март", title: "Настоящий мужик", meta: "Чусовой · 50 и 30 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-27b", day: "27", mon: "мар", month: "Март", title: "Поморский марафон", meta: "Архангельск · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-27c", day: "27", mon: "мар", month: "Март", title: "Югорский марафон", meta: "Ханты-Мансийск · 50 и 25 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-03-28", day: "28", mon: "мар", month: "Март", title: "Поморский марафон", meta: "Архангельск · 25 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-03-28b", day: "28", mon: "мар", month: "Март", title: "Югорский марафон", meta: "Ханты-Мансийск · 50 и 25 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-04-03", day: "3", mon: "апр", month: "Апрель", title: "Кандалакша — Полярные Зори", meta: "Кандалакша · 55 км · классика", tag: "RL", kind: "rl" },
+  { sort: "2027-04-11", day: "11", mon: "апр", month: "Апрель", title: "Камчатский лыжный марафон", meta: "Петропавловск-Камчатский · 60 и 30 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-04-17", day: "17", mon: "апр", month: "Апрель", title: "Байкальский марафон", meta: "Максимиха · 50 и 30 км · свободный", tag: "RL", kind: "rl" },
+  { sort: "2027-10-03", day: "3", mon: "окт", month: "Октябрь", title: "Добрый забег", meta: "Москва, Парк Победы · бег", tag: "Москва", kind: "msk" }
+];
+
+function raceRow(item) {
+  const booked = item.bookId && state.signed[item.bookId];
+  const body = `
+    <div class="race-date"><b>${item.day}</b><span>${item.mon}</span></div>
+    <div class="race-main">
+      <b>${esc(item.title)}</b>
+      <span>${esc(item.meta)}${booked ? " · вы записаны, " + esc(booked) : ""}</span>
+      ${item.bookId && isAdmin() ? `<div class="race-actions"><button class="pill wine" data-edit-start="${item.bookId}">Изменить</button><button class="pill ghost" data-start="${item.bookId}">Запись</button></div>` : ""}
+    </div>
+    <span class="race-tag ${item.kind || ""}">${item.tag}</span>`;
+  if (item.bookId && !isAdmin()) return `<button class="race ${booked ? "mine" : ""}" data-start="${item.bookId}">${body}</button>`;
+  return `<div class="race ${booked ? "mine" : ""}">${body}</div>`;
+}
+
 function season() {
-  const list = starts.map((item) => {
+  const linked = new Set(calendar.map((item) => item.bookId).filter(Boolean));
+  const extra = starts.filter((item) => !linked.has(item.id));
+  let month = "";
+  const list = calendar.map((item) => {
+    const head = item.month === month ? "" : `<div class="month">${month = item.month}</div>`;
+    return head + raceRow(item);
+  }).join("");
+  const added = extra.map((item) => {
     const mine = state.signed[item.id];
     const left = item.cap - item.names.length;
     const body = `
-      <div class="sess-top">
-        <span class="sess-time">${esc(item.when)}</span>
-        <span class="pro">${item.names.length} из ${item.cap}</span>
-      </div>
+      <div class="sess-top"><span class="sess-time">${esc(item.when)}</span><span class="pro">${item.names.length} из ${item.cap}</span></div>
       <h2>${esc(item.title)}</h2>
       <p>${esc(item.place)}</p>
       <p style="margin-top:6px">${esc(item.body)}</p>
       <p class="tiny" style="margin-top:6px">${left > 0 ? `Свободно ${left}` : "Мест нет"}</p>
       ${mine ? `<p class="booked">Вы записаны · ${esc(mine)}</p>` : ""}`;
     if (!isAdmin()) return `<button class="card ${mine ? "mine" : ""}" data-start="${item.id}">${body}</button>`;
-    return `
-      <div class="card ${mine ? "mine" : ""}">
-        ${body}
-        <div class="row" style="margin-top:12px">
-          <button class="pill wine" data-edit-start="${item.id}">Изменить</button>
-          <button class="pill ghost" data-start="${item.id}">Запись</button>
-        </div>
-      </div>`;
+    return `<div class="card ${mine ? "mine" : ""}">${body}<div class="row" style="margin-top:12px"><button class="pill wine" data-edit-start="${item.id}">Изменить</button><button class="pill ghost" data-start="${item.id}">Запись</button></div></div>`;
   }).join("");
   return shell(`
-    <h1 class="title">Camps</h1>
-    <p class="kicker">${isAdmin() ? "Можно менять название, даты и текст, добавить или убрать старт." : "Пока один старт. Даты — с сайта марафона. Можно записаться и поехать с Ильёй."}</p>
+    <h1 class="title" style="font-size:22px">Кэмпы и старты</h1>
+    <p class="kicker">${isAdmin() ? "Можно менять сахалинский выезд и добавить свой старт. Остальной календарь — с сайтов сезона." : "Марафоны Russialoppet и московские старты, по датам. На Сахалин можно записаться и поехать с Ильёй."}</p>
     ${isAdmin() ? `<span class="pro" style="display:inline-block;margin-bottom:12px">Администратор</span>` : ""}
-    ${list || `<div class="card"><p>Пока пусто.</p></div>`}
+    ${added}
+    ${list}
     ${isAdmin() ? `<button class="pill wine" data-add-start="1">Добавить старт</button>` : ""}
   `, { root: true });
 }
@@ -1062,7 +1165,7 @@ function ilya() {
     <div class="card"><h2>Беговые лыжи</h2><p>Конёк и классика. Техника, длительная, скорость.</p></div>
     <div class="card"><h2>Лыжероллеры</h2><p>Лето и межсезонье, тот же ход без снега.</p></div>
     <div class="card"><h2>ОФП</h2><p>Сила, корпус и восстановление для лыжника.</p></div>
-    <div class="card"><h2>Кемпы и старты</h2><p>Выезды команды. Ближайший — на вкладке Camps.</p></div>
+    <div class="card"><h2>Кемпы и старты</h2><p>Календарь марафонов и московских гонок — на соседней вкладке.</p></div>
     <h2 style="font-size:18px;margin:4px 0 10px">Стоимость</h2>
     <div class="card">
       <h2>Персонально</h2>
