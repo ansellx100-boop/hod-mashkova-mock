@@ -327,6 +327,7 @@
 </style>
 </head>
 <body>
+<script src="config.js"></script>
   <div class="stage">
     <div class="phone" id="phone">
       <div class="island"></div>
@@ -367,22 +368,68 @@ const state = {
   editError: "",
   editConfirm: false,
   editDraft: null,
-  reviewName: "",
-  reviewEmail: "",
-  reviewNote: "",
   reviewFileName: "",
   reviewError: "",
-  reviewSent: false
+  reviewSent: false,
+  reviewBusy: false
 };
 
-const REVIEW_EMAIL = "razbor@mashkov.ru";
+const HM_CONFIG = window.HM_CONFIG || { apiBase: "http://127.0.0.1:8000", coachPhone: "", coachEmail: "" };
 let reviewFile = null;
+
+function reviewFollowupText() {
+  const phone = String(HM_CONFIG.coachPhone || "").trim();
+  return phone ? `За результатами можно обратиться к Илье: ${phone}` : "За результатами можно обратиться к Илье";
+}
+
+function hmDeviceId() {
+  const key = "hm-site-device-id";
+  let id = localStorage.getItem(key);
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem(key, id);
+  }
+  return id;
+}
+
+async function hmDeviceToken() {
+  const response = await fetch(`${HM_CONFIG.apiBase}/auth/device`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ device_id: hmDeviceId() })
+  });
+  if (!response.ok) throw new Error("Сервер разбора сейчас недоступен.");
+  const payload = await response.json();
+  return payload.access_token;
+}
+
+async function uploadReviewVideo(file) {
+  const token = await hmDeviceToken();
+  const body = new FormData();
+  body.append("name", "Сайт");
+  body.append("email", "");
+  const upload = file.type && file.type.startsWith("video/") ? file : new File([file], file.name || "video.mp4", { type: "video/mp4" });
+  body.append("file", upload, upload.name || "video.mp4");
+  const response = await fetch(`${HM_CONFIG.apiBase}/hm/reviews`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "X-App-Id": "hod-mashkova" },
+    body
+  });
+  if (!response.ok) {
+    let message = "Не удалось отправить видео.";
+    try {
+      const payload = await response.json();
+      message = payload?.detail?.message || message;
+    } catch (_) {}
+    throw new Error(message);
+  }
+}
 
 const tabs = [
   ["ilya", "Club"],
   ["train", "Тренировки"],
   ["starts", "Кэмпы и старты"],
-  ["review", "Разбор"],
+  ["review", "Разбор техники"],
   ["chats", "Чаты"]
 ];
 
@@ -543,7 +590,7 @@ function result() {
       <p>Без палок, на каждом прокате коснуться противоположного колена. Потом 30 метров на меньшее число толчков.</p>
     </div>
     <button class="pill ghost" data-go="learn">К урокам</button>
-  `, { title: "Разбор", back: "film" });
+  `, { title: "Разбор техники", back: "film" });
 }
 
 const monthTitle = ["", "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
@@ -1073,34 +1120,27 @@ function profile() {
 function review() {
   if (state.reviewSent) {
     return shell(`
-      <h1 class="title">Разбор</h1>
+      <h1 class="title">Разбор техники</h1>
       <p class="kicker">Техника хода с тренировки</p>
       <div class="ok">Ролик принят</div>
       <div class="card">
-        <h2>${esc(state.reviewName)}</h2>
         <p>${esc(state.reviewFileName)}</p>
-        <p style="margin-top:8px">Видео уходит на ${esc(REVIEW_EMAIL)}. После видеоаналитики рекомендации придут на ${esc(state.reviewEmail)}.</p>
+        <p style="margin-top:8px">${esc(reviewFollowupText())}</p>
       </div>
       <button class="pill" id="review-again">Отправить ещё ролик</button>
     `, { root: true });
   }
   return shell(`
-    <h1 class="title">Разбор</h1>
-    <p class="kicker">Добавьте видео хода с тренировки. Его разберут и пришлют рекомендации.</p>
-    <label class="f">Имя</label>
-    <div class="field"><input id="review-name" placeholder="Как к вам обращаться" value="${esc(state.reviewName)}" /></div>
-    <label class="f">Почта для ответа</label>
-    <div class="field"><input id="review-email" type="email" inputmode="email" placeholder="Куда прислать рекомендации" value="${esc(state.reviewEmail)}" /></div>
+    <h1 class="title">Разбор техники</h1>
+    <p class="kicker">Загрузите видео хода с тренировки и отправьте на разбор.</p>
     <label class="f">Видео</label>
     <label class="pill ghost file-btn">
       ${state.reviewFileName ? esc(state.reviewFileName) : "Выбрать видео"}
       <input id="review-file" type="file" accept="video/*" />
     </label>
-    <label class="f">Комментарий</label>
-    <div class="field"><textarea id="review-note" placeholder="Какой ход снять: конёк, бесшажный">${esc(state.reviewNote)}</textarea></div>
-    <p class="tiny">Ролик придёт на ${esc(REVIEW_EMAIL)}. Имя и почта нужны, чтобы вернуть разбор вам.</p>
     ${state.reviewError ? `<p class="booked" style="color:#e7b4b4">${esc(state.reviewError)}</p>` : ""}
-    <button class="pill" style="margin-top:16px" id="save-review">Отправить на разбор</button>
+    <button class="pill" style="margin-top:16px" id="save-review" ${state.reviewBusy ? "disabled" : ""}>${state.reviewBusy ? "Отправляем…" : "Отправить видео"}</button>
+    <p class="tiny" style="margin-top:10px">${esc(reviewFollowupText())}</p>
   `, { root: true });
 }
 
@@ -1300,29 +1340,29 @@ document.body.addEventListener("click", (e) => {
     state.reviewSent = false;
     state.reviewError = "";
     state.reviewFileName = "";
-    state.reviewNote = "";
+    state.reviewBusy = false;
     reviewFile = null;
     render();
     return;
   }
   if (e.target.id === "save-review") {
-    const name = document.getElementById("review-name").value.trim();
-    const email = document.getElementById("review-email").value.trim();
-    const note = document.getElementById("review-note").value.trim();
-    state.reviewName = name;
-    state.reviewEmail = email;
-    state.reviewNote = note;
-    const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-    if (!name || !emailOk || !reviewFile) {
-      state.reviewError = !name ? "Напишите имя."
-        : !emailOk ? "Укажите почту, куда прислать рекомендации."
-        : "Добавьте видео с тренировки.";
+    if (!reviewFile) {
+      state.reviewError = "Добавьте видео с тренировки.";
       render();
       return;
     }
     state.reviewError = "";
-    state.reviewSent = true;
+    state.reviewBusy = true;
     render();
+    uploadReviewVideo(reviewFile).then(() => {
+      state.reviewBusy = false;
+      state.reviewSent = true;
+      render();
+    }).catch((err) => {
+      state.reviewBusy = false;
+      state.reviewError = err && err.message ? err.message : "Не удалось отправить видео.";
+      render();
+    });
     return;
   }
   if (e.target.id === "save-admin") {
@@ -1612,12 +1652,6 @@ document.body.addEventListener("change", (e) => {
   reviewFile = file || null;
   state.reviewFileName = file ? file.name : "";
   state.reviewError = "";
-  const name = document.getElementById("review-name");
-  const email = document.getElementById("review-email");
-  const note = document.getElementById("review-note");
-  if (name) state.reviewName = name.value;
-  if (email) state.reviewEmail = email.value;
-  if (note) state.reviewNote = note.value;
   render();
 });
 
