@@ -52,7 +52,7 @@ def _training_out(item: dict, admin: bool) -> dict:
         "capacity": item["capacity"],
         "booked_count": len(bookings),
         "spots_left": max(0, item["capacity"] - len(bookings)),
-        "names": [booking["name"] for booking in bookings],
+        "names": [booking["name"] for booking in bookings] if admin else [],
         "my_booking": None,
         "bookings": bookings if admin else None,
     }
