@@ -350,7 +350,9 @@ const state = {
   reviewSenderName: "",
   reviewError: "",
   reviewSent: false,
-  reviewBusy: false
+  reviewBusy: false,
+  trainLoading: false,
+  trainError: ""
 };
 
 const HM_CONFIG = window.HM_CONFIG || { apiBase: "http://127.0.0.1:8000", coachPhone: "+79165923094", coachEmail: "" };
@@ -371,15 +373,146 @@ function hmDeviceId() {
   return id;
 }
 
+let hmMemberToken = "";
+let hmAdminToken = "";
+const ADMIN_TOKEN_KEY = "hod-ilya-admin-token";
+
 async function hmDeviceToken() {
   const response = await fetch(`${HM_CONFIG.apiBase}/auth/device`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ device_id: hmDeviceId() })
   });
-  if (!response.ok) throw new Error("Сервер разбора сейчас недоступен.");
+  if (!response.ok) throw new Error("Сервер сейчас недоступен.");
   const payload = await response.json();
+  hmMemberToken = payload.access_token;
   return payload.access_token;
+}
+
+async function hmHeaders(admin) {
+  if (!hmMemberToken) await hmDeviceToken();
+  const token = admin && hmAdminToken ? hmAdminToken : hmMemberToken;
+  return { Authorization: `Bearer ${token}`, "X-App-Id": "hod-mashkova" };
+}
+
+async function hmErrorMessage(response, fallback) {
+  try {
+    const payload = await response.json();
+    return payload?.detail?.message || fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+async function hmJson(path, { method = "GET", body, admin = false } = {}) {
+  const headers = await hmHeaders(admin);
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const response = await fetch(`${HM_CONFIG.apiBase}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined
+  });
+  if (response.status === 204) return null;
+  if (!response.ok) throw new Error(await hmErrorMessage(response, "Не удалось сохранить на сервере."));
+  return response.json();
+}
+
+function trainingFromApi(item) {
+  const [year, month, day] = String(item.date || "").split("-").map(Number);
+  const bookings = Array.isArray(item.bookings) ? item.bookings : null;
+  const names = bookings
+    ? bookings.map((booking) => ({ id: booking.id, name: booking.name, phone: booking.phone || "" }))
+    : (item.names || []).map((name) => ({ name, phone: "" }));
+  return {
+    id: String(item.id),
+    apiId: item.id,
+    year, month, day,
+    time: item.time,
+    title: item.title,
+    place: item.place,
+    note: item.description || "",
+    min: item.duration_min,
+    cap: item.capacity,
+    names,
+    myBooking: item.my_booking || null
+  };
+}
+
+async function loadTrainings() {
+  state.trainLoading = true;
+  state.trainError = "";
+  try {
+    const rows = await hmJson("/hm/trainings?from=2026-12-01&to=2027-01-31", { admin: isAdmin() });
+    sessions = (rows || []).map(trainingFromApi);
+    state.signed = {};
+    sessions.forEach((item) => {
+      if (item.myBooking && item.myBooking.name) state.signed[item.id] = item.myBooking.name;
+    });
+  } catch (err) {
+    sessions = [];
+    state.trainError = err && err.message ? err.message : "Не удалось загрузить тренировки.";
+  } finally {
+    state.trainLoading = false;
+  }
+}
+
+async function restoreAdminSession() {
+  try {
+    hmAdminToken = localStorage.getItem(ADMIN_TOKEN_KEY) || "";
+  } catch (_) {
+    hmAdminToken = "";
+  }
+  if (!hmAdminToken) {
+    state.role = "member";
+    try { localStorage.removeItem(ADMIN_KEY); } catch (_) {}
+    return;
+  }
+  try {
+    const me = await hmJson("/hm/me", { admin: true });
+    if (me && me.role === "admin") {
+      state.role = "admin";
+      try { localStorage.setItem(ADMIN_KEY, "1"); } catch (_) {}
+      return;
+    }
+  } catch (_) {}
+  hmAdminToken = "";
+  state.role = "member";
+  try {
+    localStorage.removeItem(ADMIN_KEY);
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch (_) {}
+}
+
+async function loginAdmin(password) {
+  const token = await hmDeviceToken();
+  const response = await fetch(`${HM_CONFIG.apiBase}/hm/admin/login`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      "X-App-Id": "hod-mashkova"
+    },
+    body: JSON.stringify({ password })
+  });
+  if (!response.ok) {
+    throw new Error(await hmErrorMessage(response, "Неверный пароль. Этот вход только для Ильи."));
+  }
+  const payload = await response.json();
+  hmAdminToken = payload.access_token;
+  state.role = "admin";
+  try {
+    localStorage.setItem(ADMIN_KEY, "1");
+    localStorage.setItem(ADMIN_TOKEN_KEY, hmAdminToken);
+  } catch (_) {}
+}
+
+function clearAdminSession() {
+  hmAdminToken = "";
+  state.role = "member";
+  try {
+    localStorage.removeItem(ADMIN_KEY);
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch (_) {}
 }
 
 async function uploadReviewVideo(file, senderName) {
@@ -576,13 +709,6 @@ const monthTitle = ["", "Январь", "Февраль", "Март", "Апре�
 const monthGen = ["", "января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const weekDays = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
 const calMonths = [[2026, 12], [2027, 1]];
-const trainWeek = [
-  { dow: 1, time: "10:00", title: "Конёк, равнина", place: "Лыжня Лазутиной, Одинцово", min: 50, cap: 12, seed: ["Анна К.", "Сергей Л."] },
-  { dow: 3, time: "19:00", title: "Эфир · бесшажный", place: "Онлайн, Машков Тим", min: 40, cap: 40, seed: ["Марина", "Олег", "Кирилл"] },
-  { dow: 6, time: "09:30", title: "Длительная", place: "Лыжня Лазутиной, Одинцово", min: 110, cap: 16, seed: ["Анна К."] },
-  { dow: 0, time: "11:00", title: "ОФП", place: "Зал, Строгино", min: 60, cap: 10, seed: ["Игорь", "Лена"] }
-];
-
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
@@ -595,7 +721,6 @@ function personPhone(person) {
   return typeof person === "string" ? "" : (person && person.phone) || "";
 }
 
-let nextUid = 1;
 
 function isoDate(year, month, day) {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
@@ -614,47 +739,12 @@ function parseIso(value) {
 }
 
 const ADMIN_KEY = "hod-ilya-admin";
-const ADMIN_HASH = "0437a2e777904c1f53590bc37bbcba9dab9a6559e77ff9c7ceda35760d6900ed";
 
 function isAdmin() {
   return state.role === "admin";
 }
 
-try {
-  if (localStorage.getItem(ADMIN_KEY) === "1") state.role = "admin";
-} catch (e) {}
-
-async function sha256(text) {
-  const data = new TextEncoder().encode(text);
-  const buf = await crypto.subtle.digest("SHA-256", data);
-  return [...new Uint8Array(buf)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function buildSessions() {
-  const out = [];
-  calMonths.forEach(([year, month]) => {
-    const count = new Date(year, month, 0).getDate();
-    for (let day = 1; day <= count; day++) {
-      const plan = trainWeek.find((item) => item.dow === new Date(year, month - 1, day).getDay());
-      if (!plan) continue;
-      out.push({
-        id: `${year}-${month}-${day}-${plan.time}`,
-        year, month, day,
-        time: plan.time,
-        title: plan.title,
-        place: plan.place,
-        min: plan.min,
-        cap: plan.cap,
-        note: "",
-        names: plan.seed.map((name) => ({ name, phone: "" })),
-        uid: nextUid++
-      });
-    }
-  });
-  return out;
-}
-
-const sessions = buildSessions();
+let sessions = [];
 
 function sessionsOn(year, month, day) {
   return sessions
@@ -684,7 +774,11 @@ function train() {
   const monthIndex = calMonths.findIndex(([y, m]) => y === year && m === month);
   const dayName = weekDays[new Date(year, month - 1, state.calDay).getDay()];
   const daySessions = sessionsOn(year, month, state.calDay);
-  const list = daySessions.length
+  const list = state.trainLoading
+    ? `<div class="card"><h2>Загружаю расписание</h2><p>Беру тренировки с сервера.</p></div>`
+    : state.trainError
+    ? `<div class="card"><h2>Расписание недоступно</h2><p>${esc(state.trainError)}</p></div>`
+    : daySessions.length
     ? daySessions.map((item) => {
         const mine = state.signed[item.id];
         const left = item.cap - item.names.length;
@@ -1355,15 +1449,13 @@ document.body.addEventListener("click", (e) => {
   if (e.target.id === "save-admin") {
     const input = document.getElementById("admin-pass");
     const value = input ? input.value : "";
-    sha256(value).then((hash) => {
-      if (hash === ADMIN_HASH) {
-        state.role = "admin";
-        state.adminError = "";
-        state.sheet = null;
-        try { localStorage.setItem(ADMIN_KEY, "1"); } catch (err) {}
-      } else {
-        state.adminError = "Неверный пароль. Этот вход только для Ильи.";
-      }
+    loginAdmin(value).then(async () => {
+      state.adminError = "";
+      state.sheet = null;
+      await loadTrainings();
+      render();
+    }).catch((err) => {
+      state.adminError = err && err.message ? err.message : "Неверный пароль. Этот вход только для Ильи.";
       render();
     });
     return;
@@ -1400,11 +1492,23 @@ document.body.addEventListener("click", (e) => {
     const same = (listed) => personName(listed).toLowerCase() === name.toLowerCase();
     if (e.target.id === "unbook") {
       if (!name) { state.bookError = "Напишите имя, которое снять"; render(); return; }
-      const before = item.names.length;
-      item.names = item.names.filter((listed) => !same(listed));
-      if (state.signed[item.id] && state.signed[item.id].toLowerCase() === name.toLowerCase()) delete state.signed[item.id];
-      state.bookError = before === item.names.length ? "Этого имени нет в списке" : "";
-      render();
+      const listed = item.names.find(same);
+      const finish = async () => {
+        try {
+          if (isAdmin() && listed && listed.id) {
+            await hmJson(`/hm/trainings/${item.apiId}/bookings/${listed.id}`, { method: "DELETE", admin: true });
+          } else {
+            await hmJson(`/hm/trainings/${item.apiId}/bookings/mine`, { method: "DELETE" });
+          }
+          await loadTrainings();
+          state.bookError = "";
+          render();
+        } catch (err) {
+          state.bookError = err && err.message ? err.message : "Этого имени нет в списке";
+          render();
+        }
+      };
+      finish();
       return;
     }
     if (!name || digits.length < 10) {
@@ -1416,11 +1520,18 @@ document.body.addEventListener("click", (e) => {
     }
     if (item.names.some(same)) { state.bookError = "Это имя уже в списке"; render(); return; }
     if (item.names.length >= item.cap) { state.bookError = "Мест не осталось"; render(); return; }
-    item.names.push({ name, phone });
-    if (!state.signed[item.id]) state.signed[item.id] = name;
-    state.bookError = "";
-    state.sheet = null;
-    render();
+    hmJson(`/hm/trainings/${item.apiId}/bookings`, {
+      method: "POST",
+      body: { name, phone }
+    }).then(async () => {
+      await loadTrainings();
+      state.bookError = "";
+      state.sheet = null;
+      render();
+    }).catch((err) => {
+      state.bookError = err && err.message ? err.message : "Не удалось записаться.";
+      render();
+    });
     return;
   }
   if (e.target.id === "save-edit" || e.target.id === "delete-edit") {
@@ -1431,10 +1542,16 @@ document.body.addEventListener("click", (e) => {
     if (e.target.id === "delete-edit") {
       if (!existing) return;
       if (!state.editConfirm) { state.editConfirm = true; state.editError = ""; render(); return; }
-      delete state.signed[existing.id];
-      sessions.splice(sessions.indexOf(existing), 1);
-      state.sheet = null;
-      render();
+      hmJson(`/hm/trainings/${existing.apiId}`, { method: "DELETE", admin: true }).then(async () => {
+        delete state.signed[existing.id];
+        await loadTrainings();
+        state.sheet = null;
+        render();
+      }).catch((err) => {
+        state.editError = err && err.message ? err.message : "Не удалось удалить тренировку.";
+        state.editConfirm = false;
+        render();
+      });
       return;
     }
     if (/^\d{2}:\d{2}/.test(draft.time)) draft.time = draft.time.slice(0, 5);
@@ -1451,28 +1568,29 @@ document.body.addEventListener("click", (e) => {
     else if (spots < booked) state.editError = `В списке уже ${booked}. Мест не меньше`;
     else state.editError = "";
     if (state.editError) { state.editConfirm = false; render(); return; }
-    const item = existing || { uid: nextUid++, names: [] };
-    const oldId = item.id;
-    item.year = when.year;
-    item.month = when.month;
-    item.day = when.day;
-    item.time = draft.time;
-    item.title = draft.title;
-    item.place = draft.place;
-    item.note = draft.note;
-    item.min = minutes;
-    item.cap = spots;
-    item.id = `${when.year}-${when.month}-${when.day}-${draft.time}-${item.uid}`;
-    if (!existing) sessions.push(item);
-    if (oldId && oldId !== item.id && state.signed[oldId]) {
-      state.signed[item.id] = state.signed[oldId];
-      delete state.signed[oldId];
-    }
-    state.calYear = when.year;
-    state.calMonth = when.month;
-    state.calDay = when.day;
-    state.sheet = null;
-    render();
+    const payload = {
+      date: draft.date,
+      time: draft.time,
+      title: draft.title,
+      description: draft.note,
+      place: draft.place,
+      duration_min: minutes,
+      capacity: spots
+    };
+    const request = existing
+      ? hmJson(`/hm/trainings/${existing.apiId}`, { method: "PUT", admin: true, body: payload })
+      : hmJson("/hm/trainings", { method: "POST", admin: true, body: payload });
+    request.then(async () => {
+      await loadTrainings();
+      state.calYear = when.year;
+      state.calMonth = when.month;
+      state.calDay = when.day;
+      state.sheet = null;
+      render();
+    }).catch((err) => {
+      state.editError = err && err.message ? err.message : "Не удалось сохранить тренировку.";
+      render();
+    });
     return;
   }
   if (e.target.id === "save-start" || e.target.id === "unstart") {
@@ -1600,15 +1718,20 @@ document.body.addEventListener("click", (e) => {
     state.tab = tab;
     state.route = tab;
     state.sheet = null;
-    render();
+    if (tab === "train") {
+      state.trainLoading = true;
+      render();
+      loadTrainings().then(render);
+    } else {
+      render();
+    }
     return;
   }
   if (go === "admin-in") { state.adminError = ""; state.sheet = "admin"; render(); return; }
   if (go === "admin-out") {
-    state.role = "member";
+    clearAdminSession();
     state.sheet = null;
-    try { localStorage.removeItem(ADMIN_KEY); } catch (err) {}
-    render();
+    loadTrainings().then(render);
     return;
   }
   if (go === "log") { state.sheet = "log"; render(); return; }
@@ -1658,20 +1781,26 @@ document.body.addEventListener("keydown", (e) => {
   }
 });
 
-if (new URLSearchParams(location.search).get("ilya") === "1") {
-  if (isAdmin()) {
-    state.route = "train";
-    state.tab = "train";
-  } else {
-    state.route = "profile";
-    state.tab = "ilya";
-    state.profileFrom = "ilya";
-    state.adminError = "";
-    state.sheet = "admin";
+async function boot() {
+  render();
+  await restoreAdminSession();
+  await loadTrainings();
+  if (new URLSearchParams(location.search).get("ilya") === "1") {
+    if (isAdmin()) {
+      state.route = "train";
+      state.tab = "train";
+    } else {
+      state.route = "profile";
+      state.tab = "ilya";
+      state.profileFrom = "ilya";
+      state.adminError = "";
+      state.sheet = "admin";
+    }
   }
+  render();
 }
 
-render();
+boot();
 </script>
 </body>
 </html>
