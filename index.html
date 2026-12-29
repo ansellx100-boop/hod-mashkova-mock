@@ -352,7 +352,10 @@ const state = {
   reviewSent: false,
   reviewBusy: false,
   trainLoading: false,
-  trainError: ""
+  trainError: "",
+  individualSent: false,
+  individualError: "",
+  individualRequests: []
 };
 
 const HM_CONFIG = window.HM_CONFIG || { apiBase: "http://127.0.0.1:8000", coachPhone: "+79165923094", coachEmail: "" };
@@ -1243,6 +1246,47 @@ function startSki() {
   skiTimer = setInterval(() => skiShow(1), 4500);
 }
 
+function individualAdminList() {
+  const rows = state.individualRequests || [];
+  return `
+    <div class="card">
+      <h2>Заявки на индивидуальную тренировку</h2>
+      ${rows.length
+        ? rows.map((item) => `<p class="tiny">${esc(item.name)}${item.phone ? " · " + esc(item.phone) : ""}</p>`).join("")
+        : `<p class="tiny">Пока никого</p>`}
+    </div>`;
+}
+
+async function loadIndividualRequests() {
+  if (!isAdmin()) {
+    state.individualRequests = [];
+    return;
+  }
+  try {
+    state.individualRequests = await hmJson("/hm/admin/individual-requests", { admin: true }) || [];
+  } catch (_) {
+    state.individualRequests = [];
+  }
+}
+
+function sheetIndividual() {
+  return `
+    <div class="sheet-back" data-go="close-sheet">
+      <div class="sheet" data-stop>
+        <div class="grab"></div>
+        <div class="sheet-head"><b>Индивидуальная тренировка</b><button class="icon-btn" data-go="close-sheet">×</button></div>
+        <p class="tiny">Оставьте имя и телефон. Илья получит заявку и свяжется с вами.</p>
+        <label class="f">Имя</label>
+        <div class="field"><input id="individual-name" placeholder="Как к вам обращаться" value="${esc(state.athleteName)}" /></div>
+        <label class="f">Телефон</label>
+        <div class="field"><input id="individual-phone" inputmode="tel" placeholder="+7 900 000-00-00" value="${esc(state.athletePhone)}" /></div>
+        <p class="tiny">Оба поля обязательны. Регистрация не нужна.</p>
+        ${state.individualError ? `<p class="booked" style="color:#e7b4b4">${esc(state.individualError)}</p>` : ""}
+        <button class="pill" style="margin-top:16px" id="save-individual">Записаться</button>
+      </div>
+    </div>`;
+}
+
 function ilya() {
   return shell(`
     <div class="ilya-hero">
@@ -1257,7 +1301,10 @@ function ilya() {
       <div class="price-line"><b>60 мин</b><span>4 000 ₽</span></div>
       <div class="price-line"><b>90 мин</b><span>5 500 ₽</span></div>
       <p class="quote" style="margin-top:8px">В персональную тренировку уже входит разбор техники: видеоаналитика и искусственный интеллект.</p>
+      <button class="pill" style="margin-top:12px" data-individual="1">Записаться на индивидуальную тренировку</button>
+      ${state.individualSent ? `<p class="booked">Заявка принята. Илья свяжется с вами.</p>` : ""}
     </div>
+    ${isAdmin() ? individualAdminList() : ""}
     <div class="card">
       <h2>Минигруппы по расписанию</h2>
       <div class="price-line"><b>90 мин</b><span>2 000 ₽</span></div>
@@ -1389,6 +1436,7 @@ function render() {
   if (state.sheet === "log") html += sheetLog();
   if (state.sheet === "marker") html += sheetMarker();
   if (state.sheet === "book") html += sheetBook();
+  if (state.sheet === "individual") html += sheetIndividual();
   if (state.sheet === "edit") html += sheetEdit();
   if (state.sheet === "admin") html += sheetAdmin();
   if (state.sheet === "start") html += sheetStart();
@@ -1477,6 +1525,31 @@ document.body.addEventListener("click", (e) => {
     state.sheet = null;
     state.route = "diary";
     render();
+    return;
+  }
+  if (e.target.id === "save-individual") {
+    const name = ((document.getElementById("individual-name") || {}).value || "").trim();
+    const phone = ((document.getElementById("individual-phone") || {}).value || "").trim();
+    const digits = phone.replace(/\D/g, "");
+    state.athleteName = name;
+    state.athletePhone = phone;
+    if (!name || digits.length < 10) {
+      state.individualError = !name && digits.length < 10
+        ? "Для записи нужны имя и телефон."
+        : !name ? "Напишите имя." : "В телефоне должно быть не меньше 10 цифр.";
+      render();
+      return;
+    }
+    hmJson("/hm/individual-requests", { method: "POST", body: { name, phone } }).then(async () => {
+      state.individualError = "";
+      state.individualSent = true;
+      state.sheet = null;
+      await loadIndividualRequests();
+      render();
+    }).catch((err) => {
+      state.individualError = err && err.message ? err.message : "Не удалось отправить заявку.";
+      render();
+    });
     return;
   }
   if (e.target.id === "save-book" || e.target.id === "unbook") {
@@ -1683,6 +1756,13 @@ document.body.addEventListener("click", (e) => {
   if (editBtn && isAdmin()) { openEdit(editBtn.dataset.edit); render(); return; }
   const addBtn = e.target.closest("[data-add]");
   if (addBtn && isAdmin()) { openEdit(null); render(); return; }
+  const individualBtn = e.target.closest("[data-individual]");
+  if (individualBtn) {
+    state.individualError = "";
+    state.sheet = "individual";
+    render();
+    return;
+  }
   const book = e.target.closest("[data-book]");
   if (book) {
     state.bookId = book.dataset.book;
@@ -1722,6 +1802,8 @@ document.body.addEventListener("click", (e) => {
       state.trainLoading = true;
       render();
       loadTrainings().then(render);
+    } else if (tab === "ilya") {
+      loadIndividualRequests().then(render);
     } else {
       render();
     }
@@ -1785,6 +1867,7 @@ async function boot() {
   render();
   await restoreAdminSession();
   await loadTrainings();
+  await loadIndividualRequests();
   if (new URLSearchParams(location.search).get("ilya") === "1") {
     if (isAdmin()) {
       state.route = "train";
