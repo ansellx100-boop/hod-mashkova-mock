@@ -8,8 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="Ski Friends Машков" />
 <title>Ski Friends Машков</title>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="fonts/fonts.css" />
 <style>
   :root {
     --bg: #12080c;
@@ -222,6 +221,11 @@
   .price-line:first-of-type { border-top: 0; padding-top: 2px; }
   .price-line b { font-weight: 700; }
   .price-line span { font-family: var(--display); font-size: 18px; font-weight: 500; letter-spacing: -0.03em; color: var(--cream); }
+  .consent { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: 13px; color: var(--cream-dim); }
+  .consent input { margin-top: 3px; }
+  .consent a, .privacy-link { color: var(--cream); }
+  .site-foot { margin: 20px 0 8px; text-align: center; font-size: 13px; }
+  .site-foot a { color: var(--cream-dim); text-decoration: underline; text-underline-offset: 3px; }
   .folio-kicker {
     font-family: var(--display); font-size: 11px; letter-spacing: .12em; color: var(--wine-2); margin-bottom: 4px;
   }
@@ -350,7 +354,20 @@ const state = {
   reviewSenderName: "",
   reviewError: "",
   reviewSent: false,
-  reviewBusy: false
+  reviewBusy: false,
+  trainLoading: false,
+  trainError: "",
+  individualSent: false,
+  individualError: "",
+  individualRequests: [],
+  bookConsentNeeded: true,
+  individualConsentNeeded: true,
+  reviewConsentNeeded: true,
+  startConsentNeeded: true,
+  bookConsentChecked: false,
+  individualConsentChecked: false,
+  reviewConsentChecked: false,
+  startConsentChecked: false
 };
 
 const HM_CONFIG = window.HM_CONFIG || { apiBase: "http://127.0.0.1:8000", coachPhone: "+79165923094", coachEmail: "" };
@@ -371,22 +388,201 @@ function hmDeviceId() {
   return id;
 }
 
+let hmMemberToken = "";
+let hmAdminToken = "";
+const ADMIN_TOKEN_KEY = "hod-ilya-admin-token";
+
 async function hmDeviceToken() {
   const response = await fetch(`${HM_CONFIG.apiBase}/auth/device`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ device_id: hmDeviceId() })
   });
-  if (!response.ok) throw new Error("Сервер разбора сейчас недоступен.");
+  if (!response.ok) throw new Error("Сервер сейчас недоступен.");
   const payload = await response.json();
+  hmMemberToken = payload.access_token;
   return payload.access_token;
 }
 
-async function uploadReviewVideo(file, senderName) {
+async function hmHeaders(admin) {
+  if (!hmMemberToken) await hmDeviceToken();
+  const token = admin && hmAdminToken ? hmAdminToken : hmMemberToken;
+  return { Authorization: `Bearer ${token}`, "X-App-Id": "hod-mashkova" };
+}
+
+async function hmErrorMessage(response, fallback) {
+  try {
+    const payload = await response.json();
+    return payload?.detail?.message || fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+async function hmJson(path, { method = "GET", body, admin = false } = {}) {
+  const headers = await hmHeaders(admin);
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const response = await fetch(`${HM_CONFIG.apiBase}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined
+  });
+  if (response.status === 204) return null;
+  if (!response.ok) throw new Error(await hmErrorMessage(response, "Не удалось сохранить на сервере."));
+  return response.json();
+}
+
+function trainingFromApi(item) {
+  const [year, month, day] = String(item.date || "").split("-").map(Number);
+  const bookings = Array.isArray(item.bookings) ? item.bookings : null;
+  const names = bookings
+    ? bookings.map((booking) => ({ id: booking.id, name: booking.name, phone: booking.phone || "" }))
+    : (item.names || []).map((name) => ({ name, phone: "" }));
+  return {
+    id: String(item.id),
+    apiId: item.id,
+    year, month, day,
+    time: item.time,
+    title: item.title,
+    place: item.place,
+    note: item.description || "",
+    min: item.duration_min,
+    cap: item.capacity,
+    names,
+    bookedCount: item.booked_count != null ? item.booked_count : names.length,
+    myBooking: item.my_booking || null
+  };
+}
+
+const CONSENT_VERSION = "2026-12-29";
+
+function takenCount(item) {
+  return item.bookedCount != null ? item.bookedCount : (item.names || []).length;
+}
+
+function consentFields(id, needed, checked) {
+  if (!needed) return `<p class="tiny">Согласие на обработку данных уже сохранено. <a class="privacy-link" href="privacy.html" target="_blank" rel="noopener">Политика</a></p>`;
+  return `<label class="consent"><input type="checkbox" id="${id}" ${checked ? "checked" : ""} /> <span>Даю согласие на обработку персональных данных. <a href="privacy.html" target="_blank" rel="noopener">Политика</a></span></label>`;
+}
+
+async function consentNeeded(name, phone, form) {
+  const query = new URLSearchParams({ name: name || "", phone: phone || "", form });
+  const data = await hmJson(`/hm/consents/status?${query.toString()}`);
+  return !data || data.needed !== false;
+}
+
+function consentChecked(id) {
+  const box = document.getElementById(id);
+  return !!(box && box.checked);
+}
+
+async function loadTrainings() {
+  state.trainLoading = true;
+  state.trainError = "";
+  try {
+    const rows = await hmJson("/hm/trainings?from=2026-12-01&to=2027-01-31", { admin: isAdmin() });
+    sessions = (rows || []).map(trainingFromApi);
+    state.signed = {};
+    sessions.forEach((item) => {
+      if (item.myBooking && item.myBooking.name) state.signed[item.id] = item.myBooking.name;
+    });
+  } catch (err) {
+    sessions = [];
+    state.trainError = err && err.message ? err.message : "Не удалось загрузить тренировки.";
+  } finally {
+    state.trainLoading = false;
+  }
+}
+
+async function loadStarts() {
+  try {
+    const rows = await hmJson("/hm/events", { admin: isAdmin() });
+    const sakhalin = (rows || []).find((row) => /сахалин/i.test(row.title || ""));
+    if (!sakhalin) return;
+    const bookings = Array.isArray(sakhalin.bookings) ? sakhalin.bookings : [];
+    const names = bookings.map((booking) => ({ id: booking.id, name: booking.name, phone: booking.phone || "" }));
+    starts = [{
+      id: "st1",
+      apiId: sakhalin.id,
+      when: sakhalin.date_label || "27–28 февраля 2027",
+      title: sakhalin.title,
+      place: sakhalin.place,
+      body: sakhalin.description || "",
+      cap: sakhalin.capacity || 16,
+      names,
+      bookedCount: sakhalin.booked_count != null ? sakhalin.booked_count : names.length,
+      myBooking: sakhalin.my_booking || null
+    }];
+    if (sakhalin.my_booking && sakhalin.my_booking.name) state.signed.st1 = sakhalin.my_booking.name;
+  } catch (_) {}
+}
+
+async function restoreAdminSession() {
+  try {
+    hmAdminToken = localStorage.getItem(ADMIN_TOKEN_KEY) || "";
+  } catch (_) {
+    hmAdminToken = "";
+  }
+  if (!hmAdminToken) {
+    state.role = "member";
+    try { localStorage.removeItem(ADMIN_KEY); } catch (_) {}
+    return;
+  }
+  try {
+    const me = await hmJson("/hm/me", { admin: true });
+    if (me && me.role === "admin") {
+      state.role = "admin";
+      try { localStorage.setItem(ADMIN_KEY, "1"); } catch (_) {}
+      return;
+    }
+  } catch (_) {}
+  hmAdminToken = "";
+  state.role = "member";
+  try {
+    localStorage.removeItem(ADMIN_KEY);
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch (_) {}
+}
+
+async function loginAdmin(password) {
+  const token = await hmDeviceToken();
+  const response = await fetch(`${HM_CONFIG.apiBase}/hm/admin/login`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      "X-App-Id": "hod-mashkova"
+    },
+    body: JSON.stringify({ password })
+  });
+  if (!response.ok) {
+    throw new Error(await hmErrorMessage(response, "Неверный пароль. Этот вход только для Ильи."));
+  }
+  const payload = await response.json();
+  hmAdminToken = payload.access_token;
+  state.role = "admin";
+  try {
+    localStorage.setItem(ADMIN_KEY, "1");
+    localStorage.setItem(ADMIN_TOKEN_KEY, hmAdminToken);
+  } catch (_) {}
+}
+
+function clearAdminSession() {
+  hmAdminToken = "";
+  state.role = "member";
+  try {
+    localStorage.removeItem(ADMIN_KEY);
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch (_) {}
+}
+
+async function uploadReviewVideo(file, senderName, consent) {
   const token = await hmDeviceToken();
   const body = new FormData();
   body.append("name", senderName);
   body.append("email", "");
+  body.append("consent", consent ? "true" : "false");
+  body.append("consent_version", CONSENT_VERSION);
   const upload = file.type && file.type.startsWith("video/") ? file : new File([file], file.name || "video.mp4", { type: "video/mp4" });
   body.append("file", upload, upload.name || "video.mp4");
   const response = await fetch(`${HM_CONFIG.apiBase}/hm/reviews`, {
@@ -408,8 +604,7 @@ const tabs = [
   ["ilya", "Club"],
   ["train", "Тренировки"],
   ["starts", "Кэмпы и старты"],
-  ["review", "Разбор техники"],
-  ["chats", "Чаты"]
+  ["review", "Разбор техники"]
 ];
 
 function icon(name) {
@@ -441,7 +636,8 @@ function shell(inner, { root = false, title = "", back = "ilya" } = {}) {
       <h1 style="font-size:20px">${title}</h1>
     </div>`;
   const corner = root ? `<div class="corner-row"><button class="corner" data-go="profile" aria-label="Профиль">${icon("profile")}</button></div>` : "";
-  return `<div class="scroll ${root ? "" : "full"}">${corner}${head}${inner}</div>${root ? tabBar() : ""}`;
+  const foot = `<p class="site-foot"><a href="privacy.html">Политика конфиденциальности</a></p>`;
+  return `<div class="scroll ${root ? "" : "full"}">${corner}${head}${inner}${foot}</div>${root ? tabBar() : ""}`;
 }
 
 function home() {
@@ -576,13 +772,6 @@ const monthTitle = ["", "Январь", "Февраль", "Март", "Апре�
 const monthGen = ["", "января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const weekDays = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
 const calMonths = [[2026, 12], [2027, 1]];
-const trainWeek = [
-  { dow: 1, time: "10:00", title: "Конёк, равнина", place: "Лыжня Лазутиной, Одинцово", min: 50, cap: 12, seed: ["Анна К.", "Сергей Л."] },
-  { dow: 3, time: "19:00", title: "Эфир · бесшажный", place: "Онлайн, Машков Тим", min: 40, cap: 40, seed: ["Марина", "Олег", "Кирилл"] },
-  { dow: 6, time: "09:30", title: "Длительная", place: "Лыжня Лазутиной, Одинцово", min: 110, cap: 16, seed: ["Анна К."] },
-  { dow: 0, time: "11:00", title: "ОФП", place: "Зал, Строгино", min: 60, cap: 10, seed: ["Игорь", "Лена"] }
-];
-
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
@@ -595,7 +784,6 @@ function personPhone(person) {
   return typeof person === "string" ? "" : (person && person.phone) || "";
 }
 
-let nextUid = 1;
 
 function isoDate(year, month, day) {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
@@ -614,47 +802,12 @@ function parseIso(value) {
 }
 
 const ADMIN_KEY = "hod-ilya-admin";
-const ADMIN_HASH = "0437a2e777904c1f53590bc37bbcba9dab9a6559e77ff9c7ceda35760d6900ed";
 
 function isAdmin() {
   return state.role === "admin";
 }
 
-try {
-  if (localStorage.getItem(ADMIN_KEY) === "1") state.role = "admin";
-} catch (e) {}
-
-async function sha256(text) {
-  const data = new TextEncoder().encode(text);
-  const buf = await crypto.subtle.digest("SHA-256", data);
-  return [...new Uint8Array(buf)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function buildSessions() {
-  const out = [];
-  calMonths.forEach(([year, month]) => {
-    const count = new Date(year, month, 0).getDate();
-    for (let day = 1; day <= count; day++) {
-      const plan = trainWeek.find((item) => item.dow === new Date(year, month - 1, day).getDay());
-      if (!plan) continue;
-      out.push({
-        id: `${year}-${month}-${day}-${plan.time}`,
-        year, month, day,
-        time: plan.time,
-        title: plan.title,
-        place: plan.place,
-        min: plan.min,
-        cap: plan.cap,
-        note: "",
-        names: plan.seed.map((name) => ({ name, phone: "" })),
-        uid: nextUid++
-      });
-    }
-  });
-  return out;
-}
-
-const sessions = buildSessions();
+let sessions = [];
 
 function sessionsOn(year, month, day) {
   return sessions
@@ -684,14 +837,18 @@ function train() {
   const monthIndex = calMonths.findIndex(([y, m]) => y === year && m === month);
   const dayName = weekDays[new Date(year, month - 1, state.calDay).getDay()];
   const daySessions = sessionsOn(year, month, state.calDay);
-  const list = daySessions.length
+  const list = state.trainLoading
+    ? `<div class="card"><h2>Загружаю расписание</h2><p>Беру тренировки с сервера.</p></div>`
+    : state.trainError
+    ? `<div class="card"><h2>Расписание недоступно</h2><p>${esc(state.trainError)}</p></div>`
+    : daySessions.length
     ? daySessions.map((item) => {
         const mine = state.signed[item.id];
-        const left = item.cap - item.names.length;
+        const left = item.cap - takenCount(item);
         const body = `
             <div class="sess-top">
               <span class="sess-time">${esc(item.time)}</span>
-              <span class="pro">${item.names.length} из ${item.cap}</span>
+              <span class="pro">${takenCount(item)} из ${item.cap}</span>
             </div>
             <h2>${esc(item.title)}</h2>
             <p>${item.min} мин · ${esc(item.place)}</p>
@@ -780,7 +937,7 @@ function sheetBook() {
   const item = sessions.find((session) => session.id === state.bookId);
   if (!item) return "";
   const dayName = weekDays[new Date(item.year, item.month - 1, item.day).getDay()];
-  const left = item.cap - item.names.length;
+  const left = item.cap - takenCount(item);
   return `
     <div class="sheet-back" data-go="close-sheet">
       <div class="sheet" data-stop>
@@ -791,22 +948,23 @@ function sheetBook() {
           <h2>${esc(item.title)}</h2>
           <p>${item.min} мин · ${esc(item.place)}</p>
           ${item.note ? `<p style="margin-top:6px">${esc(item.note)}</p>` : ""}
-          <p class="tiny" style="margin-top:6px">${item.names.length} из ${item.cap}${left > 0 ? ` · свободно ${left}` : " · мест нет"}</p>
+          <p class="tiny" style="margin-top:6px">${takenCount(item)} из ${item.cap}${left > 0 ? ` · свободно ${left}` : " · мест нет"}</p>
         </div>
         <label class="f">Имя</label>
         <div class="field"><input id="book-name" placeholder="Как к вам обращаться" value="${esc(state.athleteName)}" /></div>
         <label class="f">Телефон</label>
         <div class="field"><input id="book-phone" inputmode="tel" placeholder="+7 900 000-00-00" value="${esc(state.athletePhone)}" /></div>
-        <p class="tiny">Оба поля обязательны. Регистрация не нужна.</p>
+        <p class="tiny">Оба поля обязательны. Регистрация не нужна. <a class="privacy-link" href="privacy.html" target="_blank" rel="noopener">Политика</a></p>
+        ${consentFields("book-consent", state.bookConsentNeeded, state.bookConsentChecked)}
         ${state.bookError ? `<p class="booked" style="color:#e7b4b4">${esc(state.bookError)}</p>` : ""}
         <button class="pill" style="margin-top:16px" id="save-book" ${left <= 0 ? "disabled" : ""}>Записаться</button>
         <button class="pill ghost" style="margin-top:8px" id="unbook">Снять это имя</button>
-        <label class="f">Уже в списке</label>
+        ${isAdmin() ? `<label class="f">Уже в списке</label>
         <div class="roster">
           ${item.names.length
-            ? item.names.map((person) => `<span class="chip ${state.signed[item.id] === personName(person) ? "on" : ""}">${esc(personName(person))}${isAdmin() && personPhone(person) ? " · " + esc(personPhone(person)) : ""}</span>`).join("")
+            ? item.names.map((person) => `<span class="chip ${state.signed[item.id] === personName(person) ? "on" : ""}">${esc(personName(person))}${personPhone(person) ? " · " + esc(personPhone(person)) : ""}</span>`).join("")
             : `<span class="tiny">Пока никого</span>`}
-        </div>
+        </div>` : ""}
       </div>
     </div>`;
 }
@@ -846,7 +1004,7 @@ function sheetEdit() {
     </div>`;
 }
 
-const starts = [
+let starts = [
   {
     id: "st1",
     when: "27–28 февраля 2027",
@@ -950,9 +1108,9 @@ function season() {
   }).join("");
   const added = extra.map((item) => {
     const mine = state.signed[item.id];
-    const left = item.cap - item.names.length;
+    const left = item.cap - takenCount(item);
     const body = `
-      <div class="sess-top"><span class="sess-time">${esc(item.when)}</span><span class="pro">${item.names.length} из ${item.cap}</span></div>
+      <div class="sess-top"><span class="sess-time">${esc(item.when)}</span><span class="pro">${takenCount(item)} из ${item.cap}</span></div>
       <h2>${esc(item.title)}</h2>
       <p>${esc(item.place)}</p>
       <p style="margin-top:6px">${esc(item.body)}</p>
@@ -989,7 +1147,7 @@ function openStartEdit(id) {
 function sheetStart() {
   const item = starts.find((entry) => entry.id === state.startId);
   if (!item) return "";
-  const left = item.cap - item.names.length;
+  const left = item.cap - takenCount(item);
   return `
     <div class="sheet-back" data-go="close-sheet">
       <div class="sheet" data-stop>
@@ -1000,22 +1158,23 @@ function sheetStart() {
           <h2>${esc(item.title)}</h2>
           <p>${esc(item.place)}</p>
           <p style="margin-top:6px">${esc(item.body)}</p>
-          <p class="tiny" style="margin-top:6px">${item.names.length} из ${item.cap}${left > 0 ? ` · свободно ${left}` : " · мест нет"}</p>
+          <p class="tiny" style="margin-top:6px">${takenCount(item)} из ${item.cap}${left > 0 ? ` · свободно ${left}` : " · мест нет"}</p>
         </div>
         <label class="f">Имя</label>
         <div class="field"><input id="start-name" placeholder="Как к вам обращаться" value="${esc(state.athleteName)}" /></div>
         <label class="f">Телефон</label>
         <div class="field"><input id="start-phone" inputmode="tel" placeholder="+7 900 000-00-00" value="${esc(state.athletePhone)}" /></div>
-        <p class="tiny">Оба поля обязательны. Регистрация не нужна.</p>
+        <p class="tiny">Оба поля обязательны. Регистрация не нужна. <a class="privacy-link" href="privacy.html" target="_blank" rel="noopener">Политика</a></p>
+        ${consentFields("start-consent", state.startConsentNeeded, state.startConsentChecked)}
         ${state.startError ? `<p class="booked" style="color:#e7b4b4">${esc(state.startError)}</p>` : ""}
         <button class="pill" style="margin-top:16px" id="save-start" ${left <= 0 ? "disabled" : ""}>Записаться</button>
         <button class="pill ghost" style="margin-top:8px" id="unstart">Снять это имя</button>
-        <label class="f">Уже в списке</label>
+        ${isAdmin() ? `<label class="f">Уже в списке</label>
         <div class="roster">
           ${item.names.length
-            ? item.names.map((person) => `<span class="chip ${state.signed[item.id] === personName(person) ? "on" : ""}">${esc(personName(person))}${isAdmin() && personPhone(person) ? " · " + esc(personPhone(person)) : ""}</span>`).join("")
+            ? item.names.map((person) => `<span class="chip ${state.signed[item.id] === personName(person) ? "on" : ""}">${esc(personName(person))}${personPhone(person) ? " · " + esc(personPhone(person)) : ""}</span>`).join("")
             : `<span class="tiny">Пока никого</span>`}
-        </div>
+        </div>` : ""}
       </div>
     </div>`;
 }
@@ -1046,41 +1205,6 @@ function sheetStartEdit() {
         ${existing ? `<button class="pill ghost" style="margin-top:8px" id="delete-start">${state.startEditConfirm ? "Точно удалить" : "Удалить старт"}</button>` : ""}
       </div>
     </div>`;
-}
-
-function chats() {
-  return shell(`
-    <div style="display:flex;justify-content:space-between;align-items:center">
-      <h1 class="title">Чаты</h1>
-    </div>
-    <button class="list-btn" data-go="chat" style="margin-top:16px">
-      <div><b>Ski Friends Машков</b><span>${state.messages[state.messages.length-1].text.slice(0, 42)}…</span></div>
-      <span>›</span>
-    </button>
-    <h2 style="font-size:18px;margin:18px 0 10px">Соцсети</h2>
-    <a class="list-btn" href="https://vk.ru/id710383964" target="_blank" rel="noopener">
-      <div><b>ВКонтакте</b><span>Илья Машков</span></div>
-      <span>›</span>
-    </a>
-    <a class="list-btn" href="https://www.facebook.com/il.a.maskov" target="_blank" rel="noopener">
-      <div><b>Facebook</b><span>Илья Машков</span></div>
-      <span>›</span>
-    </a>
-    <a class="list-btn" href="https://profi.ru/profile/MashkovIN/" target="_blank" rel="noopener">
-      <div><b>Профи.ру</b><span>Илья Машков · тренер, открытая карточка</span></div>
-      <span>›</span>
-    </a>
-  `, { root: true });
-}
-
-function chat() {
-  return shell(`
-    ${state.messages.map(m => `<div class="msg ${m.me ? "me" : "them"}">${m.me ? "" : `<div class="who">${m.who}</div>`}${m.text}</div>`).join("")}
-    <div class="composer">
-      <div class="field" style="flex:1"><input id="draft" placeholder="Сообщение группе" value="${state.draft.replace(/"/g, "&quot;")}" /></div>
-      <button class="pill wine" style="width:auto;padding:12px 16px" id="send">Ок</button>
-    </div>
-  `, { title: "Группа", back: "chats" });
 }
 
 function profile() {
@@ -1114,6 +1238,8 @@ function review() {
     <p class="kicker">Загрузите видео хода с тренировки и отправьте на разбор.</p>
     <label class="f">Имя отправителя</label>
     <div class="field"><input id="review-name" maxlength="60" placeholder="Как к вам обращаться" value="${esc(state.reviewSenderName)}" /></div>
+    <p class="tiny"><a class="privacy-link" href="privacy.html" target="_blank" rel="noopener">Политика</a></p>
+    ${consentFields("review-consent", state.reviewConsentNeeded, state.reviewConsentChecked)}
     <label class="f">Видео</label>
     <label class="pill ghost file-btn">
       ${state.reviewFileName ? esc(state.reviewFileName) : "Выбрать видео"}
@@ -1149,6 +1275,48 @@ function startSki() {
   skiTimer = setInterval(() => skiShow(1), 4500);
 }
 
+function individualAdminList() {
+  const rows = state.individualRequests || [];
+  return `
+    <div class="card">
+      <h2>Заявки на индивидуальную тренировку</h2>
+      ${rows.length
+        ? rows.map((item) => `<p class="tiny">${esc(item.name)}${item.phone ? " · " + esc(item.phone) : ""} <button class="pill ghost" style="width:auto;padding:6px 10px;margin-left:8px" data-del-individual="${item.id}">Удалить</button></p>`).join("")
+        : `<p class="tiny">Пока никого</p>`}
+    </div>`;
+}
+
+async function loadIndividualRequests() {
+  if (!isAdmin()) {
+    state.individualRequests = [];
+    return;
+  }
+  try {
+    state.individualRequests = await hmJson("/hm/admin/individual-requests", { admin: true }) || [];
+  } catch (_) {
+    state.individualRequests = [];
+  }
+}
+
+function sheetIndividual() {
+  return `
+    <div class="sheet-back" data-go="close-sheet">
+      <div class="sheet" data-stop>
+        <div class="grab"></div>
+        <div class="sheet-head"><b>Индивидуальная тренировка</b><button class="icon-btn" data-go="close-sheet">×</button></div>
+        <p class="tiny">Оставьте имя и телефон. Илья получит заявку и свяжется с вами.</p>
+        <label class="f">Имя</label>
+        <div class="field"><input id="individual-name" placeholder="Как к вам обращаться" value="${esc(state.athleteName)}" /></div>
+        <label class="f">Телефон</label>
+        <div class="field"><input id="individual-phone" inputmode="tel" placeholder="+7 900 000-00-00" value="${esc(state.athletePhone)}" /></div>
+        <p class="tiny">Оба поля обязательны. Регистрация не нужна. <a class="privacy-link" href="privacy.html" target="_blank" rel="noopener">Политика</a></p>
+        ${consentFields("individual-consent", state.individualConsentNeeded, state.individualConsentChecked)}
+        ${state.individualError ? `<p class="booked" style="color:#e7b4b4">${esc(state.individualError)}</p>` : ""}
+        <button class="pill" style="margin-top:16px" id="save-individual">Записаться</button>
+      </div>
+    </div>`;
+}
+
 function ilya() {
   return shell(`
     <div class="ilya-hero">
@@ -1163,7 +1331,10 @@ function ilya() {
       <div class="price-line"><b>60 мин</b><span>4 000 ₽</span></div>
       <div class="price-line"><b>90 мин</b><span>5 500 ₽</span></div>
       <p class="quote" style="margin-top:8px">В персональную тренировку уже входит разбор техники: видеоаналитика и искусственный интеллект.</p>
+      <button class="pill" style="margin-top:12px" data-individual="1">Записаться на индивидуальную тренировку</button>
+      ${state.individualSent ? `<p class="booked">Заявка принята. Илья свяжется с вами.</p>` : ""}
     </div>
+    ${isAdmin() ? individualAdminList() : ""}
     <div class="card">
       <h2>Минигруппы по расписанию</h2>
       <div class="price-line"><b>90 мин</b><span>2 000 ₽</span></div>
@@ -1287,7 +1458,7 @@ function sheetAdmin() {
 
 function render() {
   const map = {
-    home, weather, learn, train, starts: season, review, ilya, chats, chat, profile, diary, film, result
+    home, weather, learn, train, starts: season, review, ilya, profile, diary, film, result
   };
   let html = "";
   if (state.route.startsWith("lesson:")) html = lesson(state.route.split(":")[1]);
@@ -1295,6 +1466,7 @@ function render() {
   if (state.sheet === "log") html += sheetLog();
   if (state.sheet === "marker") html += sheetMarker();
   if (state.sheet === "book") html += sheetBook();
+  if (state.sheet === "individual") html += sheetIndividual();
   if (state.sheet === "edit") html += sheetEdit();
   if (state.sheet === "admin") html += sheetAdmin();
   if (state.sheet === "start") html += sheetStart();
@@ -1338,16 +1510,28 @@ document.body.addEventListener("click", (e) => {
       render();
       return;
     }
-    state.reviewError = "";
-    state.reviewBusy = true;
-    render();
-    uploadReviewVideo(reviewFile, senderName).then(() => {
-      state.reviewBusy = false;
-      state.reviewSent = true;
+    consentNeeded(senderName, "", "review").then((needed) => {
+      state.reviewConsentNeeded = needed;
+      state.reviewConsentChecked = consentChecked("review-consent");
+      if (needed && !state.reviewConsentChecked) {
+        state.reviewError = "Нужно согласие на обработку данных.";
+        render();
+        return;
+      }
+      state.reviewError = "";
+      state.reviewBusy = true;
       render();
+      uploadReviewVideo(reviewFile, senderName, needed).then(() => {
+        state.reviewBusy = false;
+        state.reviewSent = true;
+        render();
+      }).catch((err) => {
+        state.reviewBusy = false;
+        state.reviewError = err && err.message ? err.message : "Не удалось отправить видео.";
+        render();
+      });
     }).catch((err) => {
-      state.reviewBusy = false;
-      state.reviewError = err && err.message ? err.message : "Не удалось отправить видео.";
+      state.reviewError = err && err.message ? err.message : "Не удалось проверить согласие.";
       render();
     });
     return;
@@ -1355,15 +1539,13 @@ document.body.addEventListener("click", (e) => {
   if (e.target.id === "save-admin") {
     const input = document.getElementById("admin-pass");
     const value = input ? input.value : "";
-    sha256(value).then((hash) => {
-      if (hash === ADMIN_HASH) {
-        state.role = "admin";
-        state.adminError = "";
-        state.sheet = null;
-        try { localStorage.setItem(ADMIN_KEY, "1"); } catch (err) {}
-      } else {
-        state.adminError = "Неверный пароль. Этот вход только для Ильи.";
-      }
+    loginAdmin(value).then(async () => {
+      state.adminError = "";
+      state.sheet = null;
+      await loadTrainings();
+      render();
+    }).catch((err) => {
+      state.adminError = err && err.message ? err.message : "Неверный пароль. Этот вход только для Ильи.";
       render();
     });
     return;
@@ -1387,6 +1569,43 @@ document.body.addEventListener("click", (e) => {
     render();
     return;
   }
+  if (e.target.id === "save-individual") {
+    const name = ((document.getElementById("individual-name") || {}).value || "").trim();
+    const phone = ((document.getElementById("individual-phone") || {}).value || "").trim();
+    const digits = phone.replace(/\D/g, "");
+    state.athleteName = name;
+    state.athletePhone = phone;
+    if (!name || digits.length < 10) {
+      state.individualError = !name && digits.length < 10
+        ? "Для записи нужны имя и телефон."
+        : !name ? "Напишите имя." : "В телефоне должно быть не меньше 10 цифр.";
+      render();
+      return;
+    }
+    consentNeeded(name, phone, "individual").then((needed) => {
+      state.individualConsentNeeded = needed;
+      state.individualConsentChecked = consentChecked("individual-consent");
+      if (needed && !state.individualConsentChecked) {
+        state.individualError = "Нужно согласие на обработку данных.";
+        render();
+        return;
+      }
+      hmJson("/hm/individual-requests", { method: "POST", body: { name, phone, consent: needed, consent_version: CONSENT_VERSION } }).then(async () => {
+        state.individualError = "";
+        state.individualSent = true;
+        state.sheet = null;
+        await loadIndividualRequests();
+        render();
+      }).catch((err) => {
+        state.individualError = err && err.message ? err.message : "Не удалось отправить заявку.";
+        render();
+      });
+    }).catch((err) => {
+      state.individualError = err && err.message ? err.message : "Не удалось проверить согласие.";
+      render();
+    });
+    return;
+  }
   if (e.target.id === "save-book" || e.target.id === "unbook") {
     const item = sessions.find((session) => session.id === state.bookId);
     const input = document.getElementById("book-name");
@@ -1400,11 +1619,23 @@ document.body.addEventListener("click", (e) => {
     const same = (listed) => personName(listed).toLowerCase() === name.toLowerCase();
     if (e.target.id === "unbook") {
       if (!name) { state.bookError = "Напишите имя, которое снять"; render(); return; }
-      const before = item.names.length;
-      item.names = item.names.filter((listed) => !same(listed));
-      if (state.signed[item.id] && state.signed[item.id].toLowerCase() === name.toLowerCase()) delete state.signed[item.id];
-      state.bookError = before === item.names.length ? "Этого имени нет в списке" : "";
-      render();
+      const listed = item.names.find(same);
+      const finish = async () => {
+        try {
+          if (isAdmin() && listed && listed.id) {
+            await hmJson(`/hm/trainings/${item.apiId}/bookings/${listed.id}`, { method: "DELETE", admin: true });
+          } else {
+            await hmJson(`/hm/trainings/${item.apiId}/bookings/mine`, { method: "DELETE" });
+          }
+          await loadTrainings();
+          state.bookError = "";
+          render();
+        } catch (err) {
+          state.bookError = err && err.message ? err.message : "Этого имени нет в списке";
+          render();
+        }
+      };
+      finish();
       return;
     }
     if (!name || digits.length < 10) {
@@ -1414,13 +1645,31 @@ document.body.addEventListener("click", (e) => {
       render();
       return;
     }
-    if (item.names.some(same)) { state.bookError = "Это имя уже в списке"; render(); return; }
-    if (item.names.length >= item.cap) { state.bookError = "Мест не осталось"; render(); return; }
-    item.names.push({ name, phone });
-    if (!state.signed[item.id]) state.signed[item.id] = name;
-    state.bookError = "";
-    state.sheet = null;
-    render();
+    if (takenCount(item) >= item.cap) { state.bookError = "Мест не осталось"; render(); return; }
+    consentNeeded(name, phone, "group").then((needed) => {
+      state.bookConsentNeeded = needed;
+      state.bookConsentChecked = consentChecked("book-consent");
+      if (needed && !state.bookConsentChecked) {
+        state.bookError = "Нужно согласие на обработку данных.";
+        render();
+        return;
+      }
+      hmJson(`/hm/trainings/${item.apiId}/bookings`, {
+        method: "POST",
+        body: { name, phone, consent: needed, consent_version: CONSENT_VERSION }
+      }).then(async () => {
+        await loadTrainings();
+        state.bookError = "";
+        state.sheet = null;
+        render();
+      }).catch((err) => {
+        state.bookError = err && err.message ? err.message : "Не удалось записаться.";
+        render();
+      });
+    }).catch((err) => {
+      state.bookError = err && err.message ? err.message : "Не удалось проверить согласие.";
+      render();
+    });
     return;
   }
   if (e.target.id === "save-edit" || e.target.id === "delete-edit") {
@@ -1431,10 +1680,16 @@ document.body.addEventListener("click", (e) => {
     if (e.target.id === "delete-edit") {
       if (!existing) return;
       if (!state.editConfirm) { state.editConfirm = true; state.editError = ""; render(); return; }
-      delete state.signed[existing.id];
-      sessions.splice(sessions.indexOf(existing), 1);
-      state.sheet = null;
-      render();
+      hmJson(`/hm/trainings/${existing.apiId}`, { method: "DELETE", admin: true }).then(async () => {
+        delete state.signed[existing.id];
+        await loadTrainings();
+        state.sheet = null;
+        render();
+      }).catch((err) => {
+        state.editError = err && err.message ? err.message : "Не удалось удалить тренировку.";
+        state.editConfirm = false;
+        render();
+      });
       return;
     }
     if (/^\d{2}:\d{2}/.test(draft.time)) draft.time = draft.time.slice(0, 5);
@@ -1451,28 +1706,29 @@ document.body.addEventListener("click", (e) => {
     else if (spots < booked) state.editError = `В списке уже ${booked}. Мест не меньше`;
     else state.editError = "";
     if (state.editError) { state.editConfirm = false; render(); return; }
-    const item = existing || { uid: nextUid++, names: [] };
-    const oldId = item.id;
-    item.year = when.year;
-    item.month = when.month;
-    item.day = when.day;
-    item.time = draft.time;
-    item.title = draft.title;
-    item.place = draft.place;
-    item.note = draft.note;
-    item.min = minutes;
-    item.cap = spots;
-    item.id = `${when.year}-${when.month}-${when.day}-${draft.time}-${item.uid}`;
-    if (!existing) sessions.push(item);
-    if (oldId && oldId !== item.id && state.signed[oldId]) {
-      state.signed[item.id] = state.signed[oldId];
-      delete state.signed[oldId];
-    }
-    state.calYear = when.year;
-    state.calMonth = when.month;
-    state.calDay = when.day;
-    state.sheet = null;
-    render();
+    const payload = {
+      date: draft.date,
+      time: draft.time,
+      title: draft.title,
+      description: draft.note,
+      place: draft.place,
+      duration_min: minutes,
+      capacity: spots
+    };
+    const request = existing
+      ? hmJson(`/hm/trainings/${existing.apiId}`, { method: "PUT", admin: true, body: payload })
+      : hmJson("/hm/trainings", { method: "POST", admin: true, body: payload });
+    request.then(async () => {
+      await loadTrainings();
+      state.calYear = when.year;
+      state.calMonth = when.month;
+      state.calDay = when.day;
+      state.sheet = null;
+      render();
+    }).catch((err) => {
+      state.editError = err && err.message ? err.message : "Не удалось сохранить тренировку.";
+      render();
+    });
     return;
   }
   if (e.target.id === "save-start" || e.target.id === "unstart") {
@@ -1486,11 +1742,14 @@ document.body.addEventListener("click", (e) => {
     const same = (listed) => personName(listed).toLowerCase() === name.toLowerCase();
     if (e.target.id === "unstart") {
       if (!name) { state.startError = "Напишите имя, которое снять"; render(); return; }
-      const before = item.names.length;
-      item.names = item.names.filter((listed) => !same(listed));
-      if (state.signed[item.id] && state.signed[item.id].toLowerCase() === name.toLowerCase()) delete state.signed[item.id];
-      state.startError = before === item.names.length ? "Этого имени нет в списке" : "";
-      render();
+      hmJson(`/hm/events/${item.apiId}/bookings/mine`, { method: "DELETE" }).then(async () => {
+        await loadStarts();
+        state.startError = "";
+        render();
+      }).catch((err) => {
+        state.startError = err && err.message ? err.message : "Этого имени нет в списке";
+        render();
+      });
       return;
     }
     if (!name || digits.length < 10) {
@@ -1500,13 +1759,32 @@ document.body.addEventListener("click", (e) => {
       render();
       return;
     }
-    if (item.names.some(same)) { state.startError = "Это имя уже в списке"; render(); return; }
-    if (item.names.length >= item.cap) { state.startError = "Мест не осталось"; render(); return; }
-    item.names.push({ name, phone });
-    if (!state.signed[item.id]) state.signed[item.id] = name;
-    state.startError = "";
-    state.sheet = null;
-    render();
+    if (!item.apiId) { state.startError = "Старт ещё не загружен с сервера."; render(); return; }
+    if (takenCount(item) >= item.cap) { state.startError = "Мест не осталось"; render(); return; }
+    consentNeeded(name, phone, "start").then((needed) => {
+      state.startConsentNeeded = needed;
+      state.startConsentChecked = consentChecked("start-consent");
+      if (needed && !state.startConsentChecked) {
+        state.startError = "Нужно согласие на обработку данных.";
+        render();
+        return;
+      }
+      hmJson(`/hm/events/${item.apiId}/bookings`, {
+        method: "POST",
+        body: { name, phone, consent: needed, consent_version: CONSENT_VERSION }
+      }).then(async () => {
+        await loadStarts();
+        state.startError = "";
+        state.sheet = null;
+        render();
+      }).catch((err) => {
+        state.startError = err && err.message ? err.message : "Не удалось записаться.";
+        render();
+      });
+    }).catch((err) => {
+      state.startError = err && err.message ? err.message : "Не удалось проверить согласие.";
+      render();
+    });
     return;
   }
   if (e.target.id === "save-start-edit" || e.target.id === "delete-start") {
@@ -1565,20 +1843,62 @@ document.body.addEventListener("click", (e) => {
   if (editBtn && isAdmin()) { openEdit(editBtn.dataset.edit); render(); return; }
   const addBtn = e.target.closest("[data-add]");
   if (addBtn && isAdmin()) { openEdit(null); render(); return; }
+  const delIndividual = e.target.closest("[data-del-individual]");
+  if (delIndividual && isAdmin()) {
+    hmJson(`/hm/admin/individual-requests/${delIndividual.dataset.delIndividual}`, { method: "DELETE", admin: true }).then(async () => {
+      await loadIndividualRequests();
+      render();
+    }).catch(() => {});
+    return;
+  }
+  const individualBtn = e.target.closest("[data-individual]");
+  if (individualBtn) {
+    state.individualError = "";
+    state.individualConsentChecked = false;
+    state.sheet = "individual";
+    if (state.athleteName && state.athletePhone) {
+      consentNeeded(state.athleteName, state.athletePhone, "individual").then((needed) => {
+        state.individualConsentNeeded = needed;
+        render();
+      }).catch(() => render());
+    } else {
+      state.individualConsentNeeded = true;
+      render();
+    }
+    return;
+  }
   const book = e.target.closest("[data-book]");
   if (book) {
     state.bookId = book.dataset.book;
     state.bookError = "";
+    state.bookConsentChecked = false;
     state.sheet = "book";
-    render();
+    if (state.athleteName && state.athletePhone) {
+      consentNeeded(state.athleteName, state.athletePhone, "group").then((needed) => {
+        state.bookConsentNeeded = needed;
+        render();
+      }).catch(() => render());
+    } else {
+      state.bookConsentNeeded = true;
+      render();
+    }
     return;
   }
   const startBtn = e.target.closest("[data-start]");
   if (startBtn) {
     state.startId = startBtn.dataset.start;
     state.startError = "";
+    state.startConsentChecked = false;
     state.sheet = "start";
-    render();
+    if (state.athleteName && state.athletePhone) {
+      consentNeeded(state.athleteName, state.athletePhone, "start").then((needed) => {
+        state.startConsentNeeded = needed;
+        render();
+      }).catch(() => render());
+    } else {
+      state.startConsentNeeded = true;
+      render();
+    }
     return;
   }
   const editStart = e.target.closest("[data-edit-start]");
@@ -1600,20 +1920,38 @@ document.body.addEventListener("click", (e) => {
     state.tab = tab;
     state.route = tab;
     state.sheet = null;
-    render();
+    if (tab === "train") {
+      state.trainLoading = true;
+      render();
+      loadTrainings().then(render);
+    } else if (tab === "ilya") {
+      loadIndividualRequests().then(render);
+    } else if (tab === "starts") {
+      loadStarts().then(render);
+    } else if (tab === "review") {
+      if (state.reviewSenderName) {
+        consentNeeded(state.reviewSenderName, "", "review").then((needed) => {
+          state.reviewConsentNeeded = needed;
+          render();
+        }).catch(() => render());
+      } else {
+        state.reviewConsentNeeded = true;
+        render();
+      }
+    } else {
+      render();
+    }
     return;
   }
   if (go === "admin-in") { state.adminError = ""; state.sheet = "admin"; render(); return; }
   if (go === "admin-out") {
-    state.role = "member";
+    clearAdminSession();
     state.sheet = null;
-    try { localStorage.removeItem(ADMIN_KEY); } catch (err) {}
-    render();
+    loadTrainings().then(render);
     return;
   }
   if (go === "log") { state.sheet = "log"; render(); return; }
   if (go === "marker") { state.sheet = "marker"; render(); return; }
-  if (go === "chat") { state.route = "chat"; state.tab = "chats"; render(); return; }
   if (go === "profile") {
     if (tabs.some(([id]) => id === state.route)) state.profileFrom = state.route;
     state.route = "profile";
@@ -1621,7 +1959,7 @@ document.body.addEventListener("click", (e) => {
     render();
     return;
   }
-  if (go === "chats" || go === "home" || go === "learn" || go === "train" || go === "starts" || go === "review" || go === "ilya" || go === "diary" || go === "weather" || go === "film" || go === "result") {
+  if (go === "home" || go === "learn" || go === "train" || go === "starts" || go === "review" || go === "ilya" || go === "diary" || go === "weather" || go === "film" || go === "result") {
     state.route = go;
     if (tabs.some(([id]) => id === go)) state.tab = go;
     state.sheet = null;
@@ -1639,11 +1977,16 @@ document.body.addEventListener("input", (e) => {
 });
 
 document.body.addEventListener("change", (e) => {
+  if (e.target.id === "review-consent") {
+    state.reviewConsentChecked = e.target.checked;
+    return;
+  }
   if (e.target.id !== "review-file") return;
   const file = e.target.files && e.target.files[0];
   reviewFile = file || null;
   state.reviewFileName = file ? file.name : "";
   state.reviewError = "";
+  state.reviewConsentChecked = consentChecked("review-consent") || state.reviewConsentChecked;
   render();
 });
 
@@ -1658,20 +2001,28 @@ document.body.addEventListener("keydown", (e) => {
   }
 });
 
-if (new URLSearchParams(location.search).get("ilya") === "1") {
-  if (isAdmin()) {
-    state.route = "train";
-    state.tab = "train";
-  } else {
-    state.route = "profile";
-    state.tab = "ilya";
-    state.profileFrom = "ilya";
-    state.adminError = "";
-    state.sheet = "admin";
+async function boot() {
+  render();
+  await restoreAdminSession();
+  await loadTrainings();
+  await loadStarts();
+  await loadIndividualRequests();
+  if (new URLSearchParams(location.search).get("ilya") === "1") {
+    if (isAdmin()) {
+      state.route = "train";
+      state.tab = "train";
+    } else {
+      state.route = "profile";
+      state.tab = "ilya";
+      state.profileFrom = "ilya";
+      state.adminError = "";
+      state.sheet = "admin";
+    }
   }
+  render();
 }
 
-render();
+boot();
 </script>
 </body>
 </html>
